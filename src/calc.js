@@ -1,0 +1,395 @@
+/* calc.js — เครื่องคำนวณเงินเดือน (pure functions, ไม่แตะ DOM)
+ * ใช้ได้ทั้งในเบราว์เซอร์ (window.PayrollCalc) และ Node (module.exports) เพื่อทดสอบ
+ * ค่าอัตราทั้งหมดมาจาก settings ที่มี effectiveFrom — ไม่มีอัตรากฎหมายฝังในสูตร
+ */
+(function (root) {
+  'use strict';
+
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+  const daysInMonth = (y, m) => new Date(y, m, 0).getDate();
+  const parseDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const dow = s => parseDate(s).getDay();
+  const toMin = t => { if (!t) return null; const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
+  const fromMin = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+  const sum = (a, f = x => x) => a.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+
+  function roundTo(v, step, mode) {
+    if (!step || mode === 'none') return v;
+    const q = v / step;
+    const r = mode === 'floor' ? Math.floor(q + 1e-9) : mode === 'ceil' ? Math.ceil(q - 1e-9) : Math.round(q + 1e-9);
+    return r * step;
+  }
+
+  /* ค่าเริ่มต้น = พฤติกรรมของชีต [MST] คำนวณเงินเดือน 2026 (ให้ HR ยืนยัน/แก้ในหน้า ตั้งค่า) */
+  const DEFAULT_SETTINGS = {
+    id: 'v2026-01',
+    effectiveFrom: '2026-01-01',
+    note: 'ค่าเริ่มต้นเลียนแบบสูตรในชีตปี 2026 — ต้องยืนยันกับผู้รับผิดชอบก่อนใช้จริง',
+    dayDivisor: 30,            // อัตรารายวันของพนักงานรายเดือน = (เงินเดือน + รายได้ประจำอื่น) / dayDivisor
+    hoursPerDay: 8,            // ค่าจ้างต่อชั่วโมง = อัตรารายวัน / hoursPerDay
+    freeSundaysPerMonth: 2,    // อาทิตย์ที่ไม่หัก (ชีตเดิม: หัก 2 วันเมื่อมี 4 อาทิตย์, 3 วันเมื่อมี 5)
+    ot: { multiplier: 1, roundStep: 10, roundMode: 'round', minMinutes: 30, blockMinutes: 30 },
+    sso: { enabled: true, ratePct: 5, minBase: 1650, maxBase: 17500, includeOtherIncome: false, prorate: true, roundMode: 'none' },
+    welfare: { enabled: false, ratePct: 0 },
+    w1: { cutoffDay: 15, pct: 100, roundStep: 1, roundMode: 'floor' },
+    late: { perOccurrence: 0, perMinute: 0, graceMinutes: 0 },
+    netRound: { step: 1, mode: 'round' },
+    payday: { shiftBackOnSunday: true, shiftBackOnHoliday: true },
+    absence: { deductUnexcusedMonthly: false },
+    sundayWorkCountsForDaily: false,
+    leaveTypes: [
+      { name: 'ลาป่วย', deductMonthly: true, paidDaily: false },
+      { name: 'ลากิจ', deductMonthly: true, paidDaily: false },
+      { name: 'ลาพักร้อน', deductMonthly: true, paidDaily: false },
+      { name: 'ลาอื่นๆ', deductMonthly: true, paidDaily: false }
+    ],
+    groups: [
+      { id: 'tech', name: 'ช่าง', checkinFrom: '07:30', checkinTo: '07:45', lunchMin: 45, end: '17:30' },
+      { id: 'office', name: 'ขาย/ประสานงาน/บัญชี', checkinFrom: '08:00', checkinTo: '08:05', lunchMin: 45, end: '17:30' },
+      { id: 'maid', name: 'แม่บ้าน', checkinFrom: '07:00', checkinTo: '07:30', lunchMin: 45, end: '17:30' }
+    ]
+  };
+
+  const ITEM_CODES = {
+    earning: [
+      { code: 'ot_hours', name: 'OT (ชั่วโมง)', unit: 'hours' },
+      { code: 'ot', name: 'OT (จำนวนเงิน)' },
+      { code: 'commission', name: 'คอมมิชชัน' },
+      { code: 'bonus', name: 'โบนัส' },
+      { code: 'allowance', name: 'เบี้ยเลี้ยง' },
+      { code: 'other_income', name: 'รายได้อื่น' }
+    ],
+    deduction: [
+      { code: 'advance', name: 'เบิกล่วงหน้า' },
+      { code: 'card', name: 'ค่าใช้จ่ายบัตร' },
+      { code: 'insurance', name: 'ประกันแรกเข้า' },
+      { code: 'uniform', name: 'ค่า uniform' },
+      { code: 'damage', name: 'ค่าความเสียหาย', needsEvidence: true },
+      { code: 'water', name: 'ค่าน้ำ' },
+      { code: 'electric', name: 'ค่าไฟ' },
+      { code: 'late', name: 'มาสาย' },
+      { code: 'other', name: 'หักอื่นๆ' }
+    ]
+  };
+  const itemName = code => {
+    for (const k of ['earning', 'deduction']) { const f = ITEM_CODES[k].find(i => i.code === code); if (f) return f.name; }
+    return code;
+  };
+
+  function settingsFor(versions, dateStr) {
+    const list = (versions && versions.length ? versions : [DEFAULT_SETTINGS]).slice()
+      .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+    let pick = list[0];
+    for (const v of list) if (v.effectiveFrom <= dateStr) pick = v;
+    return deepMerge(DEFAULT_SETTINGS, pick);
+  }
+  function deepMerge(a, b) {
+    if (Array.isArray(b)) return b.slice();
+    if (b && typeof b === 'object') {
+      const o = Object.assign({}, a);
+      for (const k of Object.keys(b)) o[k] = (a && typeof a[k] === 'object' && !Array.isArray(a[k])) ? deepMerge(a[k], b[k]) : b[k];
+      return o;
+    }
+    return b === undefined ? a : b;
+  }
+
+  /* ---------- วันจ่าย ---------- */
+  function paydays(year, month, holidays, s) {
+    const hol = new Set((holidays || []).map(h => h.date));
+    const shift = d => {
+      let dt = parseDate(d), guard = 0;
+      while (guard++ < 10) {
+        const str = ymd(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+        const bad = (s.payday.shiftBackOnSunday && dt.getDay() === 0) || (s.payday.shiftBackOnHoliday && hol.has(str));
+        if (!bad) return str;
+        dt.setDate(dt.getDate() - 1);
+      }
+      return d;
+    };
+    return { W1: shift(ymd(year, month, s.w1.cutoffDay)), W2: shift(ymd(year, month, daysInMonth(year, month))) };
+  }
+
+  /* ---------- นำเข้าสแกนนิ้ว: punches -> attendance รายวัน ---------- */
+  // punches: [{scanId, dateTime:'YYYY-MM-DD HH:MM'}]
+  function buildAttendance(punches, employees, settingsVersions, existing) {
+    const byScan = new Map(employees.filter(e => e.scanId !== undefined && e.scanId !== '').map(e => [String(e.scanId).trim(), e]));
+    const existingKeys = new Set((existing || []).map(a => a.id));
+    const groups = new Map(), errors = [], seen = new Set();
+    let dupRows = 0;
+    for (const p of punches) {
+      const key = String(p.scanId).trim() + '|' + p.dateTime;
+      if (seen.has(key)) { dupRows++; continue; }
+      seen.add(key);
+      const emp = byScan.get(String(p.scanId).trim());
+      if (!emp) { errors.push({ row: p.row, type: 'unknown_id', scanId: p.scanId, dateTime: p.dateTime, msg: `ไม่รู้จักรหัสเครื่องสแกน ${p.scanId}` }); continue; }
+      const [date, time] = p.dateTime.split(' ');
+      const g = emp.id + '|' + date;
+      if (!groups.has(g)) groups.set(g, { emp, date, times: [] });
+      groups.get(g).times.push(time);
+    }
+    const records = [];
+    for (const [id, g] of groups) {
+      const s = settingsFor(settingsVersions, g.date);
+      const grp = s.groups.find(x => x.id === g.emp.group) || s.groups[0];
+      // ตัดสแกนซ้ำภายใน 2 นาที
+      const mins = [...new Set(g.times)].map(toMin).sort((a, b) => a - b)
+        .filter((m, i, arr) => i === 0 || m - arr[i - 1] > 2);
+      const rec = { id, empId: g.emp.id, date: g.date, punches: mins.map(fromMin), source: 'scan', flags: [] };
+      rec.in = fromMin(mins[0]);
+      if (mins.length >= 2) rec.out = fromMin(mins[mins.length - 1]); else rec.flags.push('missing_out');
+      if (mins.length === 3) rec.flags.push('odd_punches');
+      if (mins.length >= 4) rec.lunchMin = mins[2] - mins[1];
+      const lateLimit = toMin(grp.checkinTo) + (s.late.graceMinutes || 0);
+      rec.lateMin = Math.max(0, mins[0] - lateLimit);
+      if (rec.out) {
+        const after = toMin(rec.out) - toMin(grp.end);
+        rec.otSuggested = after >= s.ot.minMinutes ? Math.floor(after / s.ot.blockMinutes) * s.ot.blockMinutes / 60 : 0;
+      } else rec.otSuggested = 0;
+      rec.otApproved = null;
+      if (dow(g.date) === 0) rec.flags.push('sunday');
+      if (existingKeys.has(id)) rec.duplicateOfExisting = true;
+      for (const f of rec.flags) if (f !== 'sunday') errors.push({ type: f, empId: rec.empId, date: rec.date, msg: f === 'missing_out' ? 'มีสแกนครั้งเดียว (ไม่มีเวลาออก)' : 'จำนวนสแกนเป็นเลขคี่ (ตรวจเวลาพัก)' });
+      records.push(rec);
+    }
+    records.sort((a, b) => a.id.localeCompare(b.id));
+    return { records, errors, dupRows };
+  }
+
+  /* ---------- คำนวณรายเดือน (W1 + W2) ---------- */
+  // ctx: {year, month, employees, holidays, leaves, attendance, items, settings(versions), lockedW1: {empId: snapshotRow}}
+  function compute(ctx) {
+    const { year, month } = ctx;
+    const s = settingsFor(ctx.settings, ymd(year, month, 1));
+    const dim = daysInMonth(year, month);
+    const cutoff = s.w1.cutoffDay;
+    const start = ymd(year, month, 1), end = ymd(year, month, dim);
+    const inW1 = d => Number(d.slice(8, 10)) <= cutoff;
+    const dates = Array.from({ length: dim }, (_, i) => ymd(year, month, i + 1));
+    const sundays = dates.filter(d => dow(d) === 0);
+    const holidays = (ctx.holidays || []).filter(h => h.date >= start && h.date <= end && dow(h.date) !== 0);
+    const holMap = new Map(holidays.map(h => [h.date, h]));
+    const leaveType = n => s.leaveTypes.find(t => t.name === n) || { name: n, deductMonthly: true, paidDaily: false };
+    const pay = paydays(year, month, ctx.holidays, s);
+    const rows = [];
+
+    for (let e of ctx.employees) {
+      const w = wageAt(e, end);
+      if (w) e = Object.assign({}, e, { salary: w.salary, otherIncome: w.otherIncome, dailyRate: w.dailyRate });
+      const empStart = e.startDate || '1900-01-01', empEnd = e.endDate || '9999-12-31';
+      if (empStart > end || empEnd < start) continue;
+      if (e.status === 'พักงาน') continue;
+      const inEmp = d => d >= empStart && d <= empEnd;
+      const warn = [];
+      const leaves = (ctx.leaves || []).filter(l => l.empId === e.id && l.date >= start && l.date <= end && l.status === 'approved');
+      const pendingLeaves = (ctx.leaves || []).filter(l => l.empId === e.id && l.date >= start && l.date <= end && l.status === 'pending');
+      if (pendingLeaves.length) warn.push(`ใบลารออนุมัติ ${pendingLeaves.length} รายการ`);
+      const att = (ctx.attendance || []).filter(a => a.empId === e.id && a.date >= start && a.date <= end);
+      const attMap = new Map(att.map(a => [a.date, a]));
+      const items = (ctx.items || []).filter(i => i.empId === e.id && i.year === year && i.month === month);
+      const pendingItems = items.filter(i => i.status !== 'approved');
+      if (pendingItems.length) warn.push(`รายการเงินได้/หักรออนุมัติ ${pendingItems.length} รายการ (ยังไม่รวมในยอด)`);
+      const okItems = items.filter(i => i.status === 'approved');
+
+      // ลา: ไม่นับวันอาทิตย์ / วันหยุดที่หักอยู่แล้ว (กันหักซ้ำ)
+      const leaveDays = {}; let leaveDeduct = 0, leaveDeductW1 = 0, leavePaidDaily = { W1: 0, W2: 0 };
+      const leaveDates = new Set();
+      for (const l of leaves) {
+        if (dow(l.date) === 0) { warn.push(`ใบลา ${l.date} ตรงวันอาทิตย์ — ไม่นับ`); continue; }
+        const h = holMap.get(l.date);
+        if (h) { warn.push(`ใบลา ${l.date} ตรงวันหยุด "${h.name}" — ไม่นับซ้ำ`); continue; }
+        const days = Number(l.days) || 1;
+        leaveDays[l.type] = (leaveDays[l.type] || 0) + days;
+        leaveDates.add(l.date);
+        const t = leaveType(l.type);
+        if (t.deductMonthly) { leaveDeduct += days; if (inW1(l.date)) leaveDeductW1 += days; }
+        if (t.paidDaily) leavePaidDaily[inW1(l.date) ? 'W1' : 'W2'] += days;
+      }
+      const leaveTotal = sum(Object.values(leaveDays));
+
+      // ลงเวลา
+      let lateCount = 0, lateMin = 0, otHours = 0, attErrors = 0;
+      for (const a of att) {
+        if (a.lateMin > 0) { lateCount++; lateMin += a.lateMin; }
+        otHours += Number(a.otApproved) || 0;
+        if ((a.flags || []).some(f => f !== 'sunday') && !a.resolved) attErrors++;
+      }
+      if (attErrors) warn.push(`ลงเวลาผิดปกติยังไม่แก้ ${attErrors} วัน`);
+      const unreviewedOt = att.filter(a => a.otSuggested > 0 && (a.otApproved === null || a.otApproved === undefined)).length;
+      if (unreviewedOt) warn.push(`OT จากเครื่องสแกนยังไม่อนุมัติ ${unreviewedOt} วัน`);
+      // วันทำงาน (จ-ส) ที่ไม่มีสแกน/ลา/วันหยุด
+      const workdays = dates.filter(d => dow(d) !== 0 && !holMap.has(d) && inEmp(d));
+      const absentDates = att.length ? workdays.filter(d => !attMap.has(d) && !leaveDates.has(d) && d <= todayStr()) : [];
+
+      const otItemsHours = sum(okItems.filter(i => i.code === 'ot_hours'), i => i.amount);
+      const row = {
+        empId: e.id, name: displayName(e), type: e.type, dept: e.dept || '', group: e.group || '',
+        days: {
+          dim, sundays: sundays.length, leaveDays, leaveTotal, leaveDeduct, lateCount, lateMin,
+          otHours: otHours + otItemsHours, absent: absentDates.length, absentDates
+        },
+        w1: { earnings: [], deductions: [] }, w2: { earnings: [], deductions: [] }, warnings: warn
+      };
+
+      let rate, base, ssoWageFull, unpaidDays = 0;
+      const W1items = okItems.filter(i => i.period === 'W1' && i.code !== 'ot_hours');
+      const W2items = okItems.filter(i => i.period !== 'W1' && i.code !== 'ot_hours');
+
+      if (e.type === 'daily') {
+        rate = Number(e.dailyRate) || 0;
+        row.rate = rate;
+        if (!att.length) warn.push('ไม่มีข้อมูลลงเวลาในเดือนนี้ — ค่าแรงรายวันจะเป็น 0');
+        const counted = { W1: 0, W2: 0 }, paidHol = { W1: 0, W2: 0 };
+        for (const a of att) {
+          if (!inEmp(a.date)) continue;
+          if (dow(a.date) === 0 && !s.sundayWorkCountsForDaily) { warn.push(`มีสแกนวันอาทิตย์ ${a.date} — ไม่นับเป็นวันทำงาน`); continue; }
+          counted[inW1(a.date) ? 'W1' : 'W2'] += (a.dayFraction != null ? Number(a.dayFraction) : 1);
+        }
+        for (const h of holidays) {
+          if (!inEmp(h.date) || attMap.has(h.date)) continue;
+          if (!h.deductDaily) paidHol[inW1(h.date) ? 'W1' : 'W2'] += 1;
+        }
+        row.days.worked = counted.W1 + counted.W2;
+        row.days.paidHoliday = paidHol.W1 + paidHol.W2;
+        row.days.paidLeave = leavePaidDaily.W1 + leavePaidDaily.W2;
+        for (const P of ['W1', 'W2']) {
+          const d = counted[P] + paidHol[P] + leavePaidDaily[P];
+          const tgt = row[P.toLowerCase()];
+          tgt.earnings.push({ code: 'wage', name: `ค่าแรง ${fmtN(d)} วัน × ${fmtN(rate)}`, amount: rate * d });
+          tgt.paidDays = d;
+        }
+        base = rate * (row.w1.paidDays + row.w2.paidDays);
+        ssoWageFull = base;
+      } else {
+        const salary = Number(e.salary) || 0, other = Number(e.otherIncome) || 0;
+        base = salary + other;
+        rate = base / s.dayDivisor;
+        row.rate = rate;
+        // ก่อนเริ่มงาน / หลังสิ้นสุด
+        const outside = dates.filter(d => !inEmp(d));
+        const outsideW1 = outside.filter(inW1).length;
+        const holDeduct = holidays.filter(h => h.deductMonthly && inEmp(h.date));
+        const holDeductW1 = holDeduct.filter(h => inW1(h.date)).length;
+        const sundaysEmp = sundays.filter(inEmp);
+        const sunDeduct = e.deductSundays ? Math.max(0, sundaysEmp.length - s.freeSundaysPerMonth) : 0;
+        const sunDeductW1 = Math.min(sunDeduct, sundaysEmp.filter(inW1).length);
+        const absDeduct = s.absence.deductUnexcusedMonthly ? absentDates.length : 0;
+        const absDeductW1 = s.absence.deductUnexcusedMonthly ? absentDates.filter(inW1).length : 0;
+        Object.assign(row.days, { sundayDeduct: sunDeduct, holidayDeduct: holDeduct.length, outside: outside.length });
+
+        // W1: ค่าจ้างที่เกิดขึ้นจริงวันที่ 1–cutoff
+        const unpaidW1 = outsideW1 + leaveDeductW1 + holDeductW1 + sunDeductW1 + absDeductW1;
+        const w1Days = Math.max(0, cutoff - unpaidW1);
+        const w1Salary = ctx.lockedW1 && ctx.lockedW1[e.id] != null
+          ? ctx.lockedW1[e.id]
+          : roundTo(rate * w1Days * s.w1.pct / 100, s.w1.roundStep, s.w1.roundMode);
+        row.w1.paidDays = w1Days;
+        row.w1.earnings.push({ code: 'salary_w1', name: `เงินเดือนงวดแรก ${fmtN(w1Days)} วัน × ${fmtN(rate)}${s.w1.pct !== 100 ? ` × ${s.w1.pct}%` : ''}`, amount: w1Salary });
+
+        // W2: ทั้งเดือน − ที่จ่ายแล้วใน W1
+        row.w2.earnings.push({ code: 'salary', name: 'เงินเดือน', amount: salary });
+        if (other) row.w2.earnings.push({ code: 'other_fixed', name: 'รายได้ประจำอื่น', amount: other });
+        const D = row.w2.deductions;
+        D.push({ code: 'paid_w1', name: 'จ่ายแล้วงวดวันที่ 15', amount: w1Salary });
+        if (outside.length) D.push({ code: 'not_employed', name: `ไม่อยู่ในช่วงจ้าง ${outside.length} วัน`, amount: rate * outside.length });
+        if (leaveDeduct) D.push({ code: 'leave', name: `หักลา ${fmtN(leaveDeduct)} วัน`, amount: rate * leaveDeduct });
+        if (holDeduct.length) D.push({ code: 'holiday', name: `หักวันหยุดร้าน ${holDeduct.length} วัน`, amount: rate * holDeduct.length });
+        if (sunDeduct) D.push({ code: 'sunday', name: `หักวันอาทิตย์ ${sunDeduct} วัน (${sundaysEmp.length} อาทิตย์ − ${s.freeSundaysPerMonth})`, amount: Math.round(rate * sunDeduct) });
+        if (absDeduct) D.push({ code: 'absent', name: `ขาดงาน ${absDeduct} วัน`, amount: rate * absDeduct });
+        unpaidDays = outside.length + leaveDeduct + holDeduct.length + sunDeduct + absDeduct;
+        const ssoBase = s.sso.includeOtherIncome ? base : salary;
+        const prorate = e.ssoProrate === undefined || e.ssoProrate === '' ? s.sso.prorate : !!e.ssoProrate;
+        ssoWageFull = prorate ? ssoBase * (s.dayDivisor - unpaidDays) / s.dayDivisor : ssoBase;
+      }
+
+      // OT (จ่ายปลายเดือน)
+      const hourly = rate / s.hoursPerDay;
+      const otH = row.days.otHours;
+      if (otH > 0) {
+        const amt = roundTo(otH * hourly * s.ot.multiplier, s.ot.roundStep, s.ot.roundMode);
+        row.w2.earnings.push({ code: 'ot_hours', name: `OT ${fmtN(otH)} ชม. × ${fmtN(hourly)}${s.ot.multiplier !== 1 ? ` × ${s.ot.multiplier}` : ''}`, amount: amt });
+      }
+      // ประกันสังคม / กองทุนสงเคราะห์ (W2)
+      let sso = 0;
+      if (s.sso.enabled && e.ssoEnabled !== false) {
+        const b = Math.min(Math.max(ssoWageFull, s.sso.minBase), s.sso.maxBase);
+        sso = roundTo(b * s.sso.ratePct / 100, 1, s.sso.roundMode);
+        if (ssoWageFull <= 0) sso = 0;
+        row.w2.deductions.push({ code: 'sso', name: `ประกันสังคม ${s.sso.ratePct}%`, amount: sso });
+      }
+      if (s.welfare.enabled && e.welfareEnabled !== false && s.welfare.ratePct) {
+        row.w2.deductions.push({ code: 'welfare', name: `กองทุนสงเคราะห์ลูกจ้าง ${s.welfare.ratePct}%`, amount: roundTo(base * s.welfare.ratePct / 100, 1, 'round') });
+      }
+      // มาสาย
+      const lateAmt = lateCount * (s.late.perOccurrence || 0) + lateMin * (s.late.perMinute || 0);
+      if (lateAmt > 0) row.w2.deductions.push({ code: 'late_auto', name: `มาสาย ${lateCount} ครั้ง / ${lateMin} นาที`, amount: lateAmt });
+      // รายการที่กรอก
+      for (const [P, list] of [['w1', W1items], ['w2', W2items]]) {
+        for (const i of list) {
+          const isEarn = ITEM_CODES.earning.some(c => c.code === i.code);
+          row[P][isEarn ? 'earnings' : 'deductions'].push({ code: i.code, name: itemName(i.code) + (i.note ? ` (${i.note})` : ''), amount: Number(i.amount) || 0, itemId: i.id });
+        }
+      }
+      for (const P of ['w1', 'w2']) {
+        const t = row[P];
+        t.gross = sum(t.earnings, x => x.amount);
+        t.deduct = sum(t.deductions, x => x.amount);
+        t.net = roundTo(t.gross - t.deduct, s.netRound.step, s.netRound.mode);
+        if (t.net < 0) warn.push(`ยอดสุทธิ ${P.toUpperCase()} ติดลบ`);
+      }
+      row.sso = sso;
+      row.totalNet = row.w1.net + row.w2.net;
+      rows.push(row);
+    }
+    return { year, month, start, end, paydays: pay, settingsId: s.id, settings: s, rows };
+  }
+
+  // ค่าจ้างตามประวัติ (effectiveFrom ≤ วันที่) — ถ้าไม่มีประวัติใช้ค่าปัจจุบันของพนักงาน
+  function wageAt(e, date) {
+    const h = (e.wageHistory || []).filter(w => w.effectiveFrom && w.effectiveFrom <= date)
+      .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+    return h.length ? h[h.length - 1] : null;
+  }
+
+  function displayName(e) {
+    return (e.nickname ? e.nickname + '-' : '') + [e.firstName, e.lastName].filter(x => x && x !== '-').join(' ');
+  }
+  function fmtN(n) { return Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 }); }
+  function todayStr() { const d = new Date(); return ymd(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
+
+  /* ---------- CSV ---------- */
+  function parseCSV(text) {
+    const rows = []; let row = [], cur = '', q = false;
+    text = text.replace(/^\uFEFF/, '');
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+      else cur += c;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(r => r.some(x => x !== ''));
+  }
+  function toCSV(rows) {
+    return '\uFEFF' + rows.map(r => r.map(v => {
+      const s = v == null ? '' : String(v);
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(',')).join('\r\n');
+  }
+  // แปลงวันที่-เวลาหลายรูปแบบ -> 'YYYY-MM-DD HH:MM'
+  function normDateTime(v, timeV) {
+    if (v == null) return null;
+    let s = String(v).trim();
+    if (timeV != null && String(timeV).trim()) s = s.split(/[ T]/)[0] + ' ' + String(timeV).trim();
+    let m = s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})[ T](\d{1,2}):(\d{2})/);
+    if (m) { let y = +m[1]; if (y > 2400) y -= 543; return `${y}-${pad(m[2])}-${pad(m[3])} ${pad(m[4])}:${m[5]}`; }
+    m = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})[ T](\d{1,2}):(\d{2})/);
+    if (m) { let y = +m[3]; if (y > 2400) y -= 543; return `${y}-${pad(m[2])}-${pad(m[1])} ${pad(m[4])}:${m[5]}`; }
+    return null;
+  }
+
+  const api = { DEFAULT_SETTINGS, ITEM_CODES, itemName, settingsFor, paydays, buildAttendance, compute, roundTo, parseCSV, toCSV, normDateTime, daysInMonth, ymd, dow, displayName, wageAt, todayStr, deepMerge };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PayrollCalc = api;
+})(typeof window !== 'undefined' ? window : globalThis);

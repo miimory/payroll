@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>เงินเดือน Cockpit M.S. Tire</title>
+<meta name="claude:search" content="Payroll web app for a small tire shop: employees, fingerprint time-scan import, leave and shop holidays, two pay periods per month (15th and month end), payslips and payroll reports. Thai-language HR and payroll tool with tables, a shop calendar and printable slips, running on sample data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--panel:light-dark(#fff,#2a201c);--ink:light-dark(#1a1817,#f3ece8);--muted:light-dark(#5e5450,#b9aca6);--line:light-dark(#ecd2ca,#45352f);--teal:light-dark(#0d7680,#4fb3bc);--claret:light-dark(#990f3d,#ff7aa5);--warn:light-dark(#fff3d6,#3a2f12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin","IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+header.top{background:var(--teal);color:#fff;padding:12px max(16px,calc((100vw - 1240px)/2)) 0}
+header.top .row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header.top h1{font:800 22px/1.1 "Libre Franklin","IBM Plex Sans Thai",sans-serif;margin:0}
+header.top select{font-size:14px;padding:4px;border-radius:6px}
+#who{font-size:14px}
+nav#nav{display:flex;gap:4px;overflow-x:auto;margin-top:10px}
+nav#nav a{flex:none;color:#fff;text-decoration:none;padding:10px 14px;border-radius:8px 8px 0 0;white-space:nowrap;font-weight:600}
+nav#nav a.on{background:var(--bg);color:var(--ink)}
+main{max-width:1240px;margin:0 auto;padding:16px}
+h1,h2,h3{line-height:1.1;margin:18px 0 10px}h2{font-size:22px}h3{font-size:18px}
+.hero{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;background:var(--panel);border-radius:14px;padding:20px;margin:10px 0}
+.hero h1{font-size:clamp(30px,5vw,46px);margin:0 0 8px}
+.bigs{display:grid;gap:10px}.bigs div{background:var(--bg);border-radius:10px;padding:12px}.bigs span{display:block;color:var(--muted);font-size:14px}.bigs b{font-size:30px;color:var(--teal)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+.stat{display:block;background:var(--panel);border-radius:12px;padding:12px 14px;color:inherit;text-decoration:none}
+.stat span{display:block;color:var(--muted);font-size:14px}.stat b{font-size:28px;display:block}.stat small{color:var(--muted)}
+a.stat:hover{outline:2px solid var(--teal)}
+.panel{background:var(--panel);border-radius:14px;padding:16px;margin:12px 0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:860px){.two,.hero{grid-template-columns:minmax(0,1fr)}}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.bar strong{font-size:18px}
+button,.btn,input,select,textarea{font:inherit;font-size:16px}
+button,.btn{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--claret);border-color:var(--claret);color:#fff;font-weight:700}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+td button{min-height:36px;padding:4px 10px;font-size:14px;margin:2px}
+input,select,textarea{min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);width:auto}
+.fld input,.fld select,.fld textarea,dialog textarea,dialog input{width:100%}
+input.num{width:80px;min-height:36px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border:0;border-radius:0}.seg button.on{background:var(--teal);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 14px}
+.fld label{display:block;font-size:14px;font-weight:600;margin-bottom:3px}.fld small{color:var(--muted);font-size:13px}.fld.full{grid-column:1/-1}
+.chk{display:flex;gap:8px;align-items:center;min-height:44px}.chk input{min-height:auto;width:20px;height:20px}
+table{width:100%;border-collapse:collapse;background:var(--panel);font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:14px;color:var(--muted);font-weight:600}
+.r{text-align:right;font-variant-numeric:tabular-nums}
+tr.warn td{background:var(--warn)}tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.small{font-size:13px}.muted{color:var(--muted)}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;background:var(--bg);margin:1px}
+.tag.ok{background:var(--teal);color:#fff}.tag.bad{background:var(--claret);color:#fff}
+.note{background:var(--panel);border-left:4px solid var(--teal);padding:10px 14px;border-radius:8px}.note.bad{border-color:var(--claret)}
+.status{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:12px 16px;border-radius:12px;margin:10px 0;background:var(--panel)}
+.status.s-approved{background:var(--teal);color:#fff}.status.s-locked{background:var(--ink);color:var(--bg)}
+.status.s-approved button:not(.primary),.status.s-locked button:not(.primary){color:var(--ink)}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal-h{text-align:center;font-size:13px;color:var(--muted)}
+.cal{min-height:72px;text-align:left;padding:6px;display:flex;flex-direction:column;gap:2px;font-size:12px;align-items:flex-start}
+.cal b{font-size:15px}.cal small{font-size:11px;line-height:1.2}.cal i{font-style:normal;font-size:11px;color:var(--claret);font-weight:700}
+.cal.sun{background:var(--bg);color:var(--muted);cursor:default}.cal.hol{background:var(--teal);color:#fff}
+.list{padding-left:18px}.list li{margin:4px 0}
+dialog{border:0;border-radius:14px;padding:0;max-width:min(900px,96vw);width:100%;background:var(--panel);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog form{padding:18px;max-height:90vh;overflow:auto}dialog h3{margin-top:0}
+.mbtns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px;position:sticky;bottom:-18px;background:var(--panel);padding:8px 0}
+.net{font-size:22px;font-weight:800;color:var(--claret);text-align:right}
+.warnlist{color:var(--claret)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+#toast.show{opacity:1}#toast.bad{background:var(--claret);color:#fff}
+#boot{padding:40px;text-align:center;font-size:18px}
+.slips{display:grid;gap:16px}
+.slip{background:#fff;color:#111;border-radius:10px;padding:18px;border:1px solid #ddd;break-inside:avoid;page-break-after:always}
+.slip header{display:flex;justify-content:space-between;gap:10px;border-bottom:2px solid #111;padding-bottom:8px}
+.slip table{background:#fff;color:#111}.slip th{color:#444}.slip td,.slip th{border-color:#ddd}
+.slip footer{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-top:28px;font-size:14px}
+.slip .net{color:#990f3d}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
+@media print{header.top,.bar,.note,#toast{display:none!important}body,main{background:#fff;padding:0}.slip{border:0;border-radius:0}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top"><div class="row"><h1>เงินเดือน Cockpit M.S. Tire</h1><div id="who"></div></div><nav id="nav" class="scroll"></nav></header>
+<main><div id="boot">กำลังโหลดข้อมูล…</div><div id="view"></div></main>
+<dialog id="modal"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+/* calc.js — เครื่องคำนวณเงินเดือน (pure functions, ไม่แตะ DOM)
+ * ใช้ได้ทั้งในเบราว์เซอร์ (window.PayrollCalc) และ Node (module.exports) เพื่อทดสอบ
+ * ค่าอัตราทั้งหมดมาจาก settings ที่มี effectiveFrom — ไม่มีอัตรากฎหมายฝังในสูตร
+ */
+(function (root) {
+  'use strict';
+
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+  const daysInMonth = (y, m) => new Date(y, m, 0).getDate();
+  const parseDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const dow = s => parseDate(s).getDay();
+  const toMin = t => { if (!t) return null; const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
+  const fromMin = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+  const sum = (a, f = x => x) => a.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+
+  function roundTo(v, step, mode) {
+    if (!step || mode === 'none') return v;
+    const q = v / step;
+    const r = mode === 'floor' ? Math.floor(q + 1e-9) : mode === 'ceil' ? Math.ceil(q - 1e-9) : Math.round(q + 1e-9);
+    return r * step;
+  }
+
+  /* ค่าเริ่มต้น = พฤติกรรมของชีต [MST] คำนวณเงินเดือน 2026 (ให้ HR ยืนยัน/แก้ในหน้า ตั้งค่า) */
+  const DEFAULT_SETTINGS = {
+    id: 'v2026-01',
+    effectiveFrom: '2026-01-01',
+    note: 'ค่าเริ่มต้นเลียนแบบสูตรในชีตปี 2026 — ต้องยืนยันกับผู้รับผิดชอบก่อนใช้จริง',
+    dayDivisor: 30,            // อัตรารายวันของพนักงานรายเดือน = (เงินเดือน + รายได้ประจำอื่น) / dayDivisor
+    hoursPerDay: 8,            // ค่าจ้างต่อชั่วโมง = อัตรารายวัน / hoursPerDay
+    freeSundaysPerMonth: 2,    // อาทิตย์ที่ไม่หัก (ชีตเดิม: หัก 2 วันเมื่อมี 4 อาทิตย์, 3 วันเมื่อมี 5)
+    ot: { multiplier: 1, roundStep: 10, roundMode: 'round', minMinutes: 30, blockMinutes: 30 },
+    sso: { enabled: true, ratePct: 5, minBase: 1650, maxBase: 17500, includeOtherIncome: false, prorate: true, roundMode: 'none' },
+    welfare: { enabled: false, ratePct: 0 },
+    w1: { cutoffDay: 15, pct: 100, roundStep: 1, roundMode: 'floor' },
+    late: { perOccurrence: 0, perMinute: 0, graceMinutes: 0 },
+    netRound: { step: 1, mode: 'round' },
+    payday: { shiftBackOnSunday: true, shiftBackOnHoliday: true },
+    absence: { deductUnexcusedMonthly: false },
+    sundayWorkCountsForDaily: false,
+    leaveTypes: [
+      { name: 'ลาป่วย', deductMonthly: true, paidDaily: false },
+      { name: 'ลากิจ', deductMonthly: true, paidDaily: false },
+      { name: 'ลาพักร้อน', deductMonthly: true, paidDaily: false },
+      { name: 'ลาอื่นๆ', deductMonthly: true, paidDaily: false }
+    ],
+    groups: [
+      { id: 'tech', name: 'ช่าง', checkinFrom: '07:30', checkinTo: '07:45', lunchMin: 45, end: '17:30' },
+      { id: 'office', name: 'ขาย/ประสานงาน/บัญชี', checkinFrom: '08:00', checkinTo: '08:05', lunchMin: 45, end: '17:30' },
+      { id: 'maid', name: 'แม่บ้าน', checkinFrom: '07:00', checkinTo: '07:30', lunchMin: 45, end: '17:30' }
+    ]
+  };
+
+  const ITEM_CODES = {
+    earning: [
+      { code: 'ot_hours', name: 'OT (ชั่วโมง)', unit: 'hours' },
+      { code: 'ot', name: 'OT (จำนวนเงิน)' },
+      { code: 'commission', name: 'คอมมิชชัน' },
+      { code: 'bonus', name: 'โบนัส' },
+      { code: 'allowance', name: 'เบี้ยเลี้ยง' },
+      { code: 'other_income', name: 'รายได้อื่น' }
+    ],
+    deduction: [
+      { code: 'advance', name: 'เบิกล่วงหน้า' },
+      { code: 'card', name: 'ค่าใช้จ่ายบัตร' },
+      { code: 'insurance', name: 'ประกันแรกเข้า' },
+      { code: 'uniform', name: 'ค่า uniform' },
+      { code: 'damage', name: 'ค่าความเสียหาย', needsEvidence: true },
+      { code: 'water', name: 'ค่าน้ำ' },
+      { code: 'electric', name: 'ค่าไฟ' },
+      { code: 'late', name: 'มาสาย' },
+      { code: 'other', name: 'หักอื่นๆ' }
+    ]
+  };
+  const itemName = code => {
+    for (const k of ['earning', 'deduction']) { const f = ITEM_CODES[k].find(i => i.code === code); if (f) return f.name; }
+    return code;
+  };
+
+  function settingsFor(versions, dateStr) {
+    const list = (versions && versions.length ? versions : [DEFAULT_SETTINGS]).slice()
+      .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+    let pick = list[0];
+    for (const v of list) if (v.effectiveFrom <= dateStr) pick = v;
+    return deepMerge(DEFAULT_SETTINGS, pick);
+  }
+  function deepMerge(a, b) {
+    if (Array.isArray(b)) return b.slice();
+    if (b && typeof b === 'object') {
+      const o = Object.assign({}, a);
+      for (const k of Object.keys(b)) o[k] = (a && typeof a[k] === 'object' && !Array.isArray(a[k])) ? deepMerge(a[k], b[k]) : b[k];
+      return o;
+    }
+    return b === undefined ? a : b;
+  }
+
+  /* ---------- วันจ่าย ---------- */
+  function paydays(year, month, holidays, s) {
+    const hol = new Set((holidays || []).map(h => h.date));
+    const shift = d => {
+      let dt = parseDate(d), guard = 0;
+      while (guard++ < 10) {
+        const str = ymd(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+        const bad = (s.payday.shiftBackOnSunday && dt.getDay() === 0) || (s.payday.shiftBackOnHoliday && hol.has(str));
+        if (!bad) return str;
+        dt.setDate(dt.getDate() - 1);
+      }
+      return d;
+    };
+    return { W1: shift(ymd(year, month, s.w1.cutoffDay)), W2: shift(ymd(year, month, daysInMonth(year, month))) };
+  }
+
+  /* ---------- นำเข้าสแกนนิ้ว: punches -> attendance รายวัน ---------- */
+  // punches: [{scanId, dateTime:'YYYY-MM-DD HH:MM'}]
+  function buildAttendance(punches, employees, settingsVersions, existing) {
+    const byScan = new Map(employees.filter(e => e.scanId !== undefined && e.scanId !== '').map(e => [String(e.scanId).trim(), e]));
+    const existingKeys = new Set((existing || []).map(a => a.id));
+    const groups = new Map(), errors = [], seen = new Set();
+    let dupRows = 0;
+    for (const p of punches) {
+      const key = String(p.scanId).trim() + '|' + p.dateTime;
+      if (seen.has(key)) { dupRows++; continue; }
+      seen.add(key);
+      const emp = byScan.get(String(p.scanId).trim());
+      if (!emp) { errors.push({ row: p.row, type: 'unknown_id', scanId: p.scanId, dateTime: p.dateTime, msg: `ไม่รู้จักรหัสเครื่องสแกน ${p.scanId}` }); continue; }
+      const [date, time] = p.dateTime.split(' ');
+      const g = emp.id + '|' + date;
+      if (!groups.has(g)) groups.set(g, { emp, date, times: [] });
+      groups.get(g).times.push(time);
+    }
+    const records = [];
+    for (const [id, g] of groups) {
+      const s = settingsFor(settingsVersions, g.date);
+      const grp = s.groups.find(x => x.id === g.emp.group) || s.groups[0];
+      // ตัดสแกนซ้ำภายใน 2 นาที
+      const mins = [...new Set(g.times)].map(toMin).sort((a, b) => a - b)
+        .filter((m, i, arr) => i === 0 || m - arr[i - 1] > 2);
+      const rec = { id, empId: g.emp.id, date: g.date, punches: mins.map(fromMin), source: 'scan', flags: [] };
+      rec.in = fromMin(mins[0]);
+      if (mins.length >= 2) rec.out = fromMin(mins[mins.length - 1]); else rec.flags.push('missing_out');
+      if (mins.length === 3) rec.flags.push('odd_punches');
+      if (mins.length >= 4) rec.lunchMin = mins[2] - mins[1];
+      const lateLimit = toMin(grp.checkinTo) + (s.late.graceMinutes || 0);
+      rec.lateMin = Math.max(0, mins[0] - lateLimit);
+      if (rec.out) {
+        const after = toMin(rec.out) - toMin(grp.end);
+        rec.otSuggested = after >= s.ot.minMinutes ? Math.floor(after / s.ot.blockMinutes) * s.ot.blockMinutes / 60 : 0;
+      } else rec.otSuggested = 0;
+      rec.otApproved = null;
+      if (dow(g.date) === 0) rec.flags.push('sunday');
+      if (existingKeys.has(id)) rec.duplicateOfExisting = true;
+      for (const f of rec.flags) if (f !== 'sunday') errors.push({ type: f, empId: rec.empId, date: rec.date, msg: f === 'missing_out' ? 'มีสแกนครั้งเดียว (ไม่มีเวลาออก)' : 'จำนวนสแกนเป็นเลขคี่ (ตรวจเวลาพัก)' });
+      records.push(rec);
+    }
+    records.sort((a, b) => a.id.localeCompare(b.id));
+    return { records, errors, dupRows };
+  }
+
+  /* ---------- คำนวณรายเดือน (W1 + W2) ---------- */
+  // ctx: {year, month, employees, holidays, leaves, attendance, items, settings(versions), lockedW1: {empId: snapshotRow}}
+  function compute(ctx) {
+    const { year, month } = ctx;
+    const s = settingsFor(ctx.settings, ymd(year, month, 1));
+    const dim = daysInMonth(year, month);
+    const cutoff = s.w1.cutoffDay;
+    const start = ymd(year, month, 1), end = ymd(year, month, dim);
+    const inW1 = d => Number(d.slice(8, 10)) <= cutoff;
+    const dates = Array.from({ length: dim }, (_, i) => ymd(year, month, i + 1));
+    const sundays = dates.filter(d => dow(d) === 0);
+    const holidays = (ctx.holidays || []).filter(h => h.date >= start && h.date <= end && dow(h.date) !== 0);
+    const holMap = new Map(holidays.map(h => [h.date, h]));
+    const leaveType = n => s.leaveTypes.find(t => t.name === n) || { name: n, deductMonthly: true, paidDaily: false };
+    const pay = paydays(year, month, ctx.holidays, s);
+    const rows = [];
+
+    for (let e of ctx.employees) {
+      const w = wageAt(e, end);
+      if (w) e = Object.assign({}, e, { salary: w.salary, otherIncome: w.otherIncome, dailyRate: w.dailyRate });
+      const empStart = e.startDate || '1900-01-01', empEnd = e.endDate || '9999-12-31';
+      if (empStart > end || empEnd < start) continue;
+      if (e.status === 'พักงาน') continue;
+      const inEmp = d => d >= empStart && d <= empEnd;
+      const warn = [];
+      const leaves = (ctx.leaves || []).filter(l => l.empId === e.id && l.date >= start && l.date <= end && l.status === 'approved');
+      const pendingLeaves = (ctx.leaves || []).filter(l => l.empId === e.id && l.date >= start && l.date <= end && l.status === 'pending');
+      if (pendingLeaves.length) warn.push(`ใบลารออนุมัติ ${pendingLeaves.length} รายการ`);
+      const att = (ctx.attendance || []).filter(a => a.empId === e.id && a.date >= start && a.date <= end);
+      const attMap = new Map(att.map(a => [a.date, a]));
+      const items = (ctx.items || []).filter(i => i.empId === e.id && i.year === year && i.month === month);
+      const pendingItems = items.filter(i => i.status !== 'approved');
+      if (pendingItems.length) warn.push(`รายการเงินได้/หักรออนุมัติ ${pendingItems.length} รายการ (ยังไม่รวมในยอด)`);
+      const okItems = items.filter(i => i.status === 'approved');
+
+      // ลา: ไม่นับวันอาทิตย์ / วันหยุดที่หักอยู่แล้ว (กันหักซ้ำ)
+      const leaveDays = {}; let leaveDeduct = 0, leaveDeductW1 = 0, leavePaidDaily = { W1: 0, W2: 0 };
+      const leaveDates = new Set();
+      for (const l of leaves) {
+        if (dow(l.date) === 0) { warn.push(`ใบลา ${l.date} ตรงวันอาทิตย์ — ไม่นับ`); continue; }
+        const h = holMap.get(l.date);
+        if (h) { warn.push(`ใบลา ${l.date} ตรงวันหยุด "${h.name}" — ไม่นับซ้ำ`); continue; }
+        const days = Number(l.days) || 1;
+        leaveDays[l.type] = (leaveDays[l.type] || 0) + days;
+        leaveDates.add(l.date);
+        const t = leaveType(l.type);
+        if (t.deductMonthly) { leaveDeduct += days; if (inW1(l.date)) leaveDeductW1 += days; }
+        if (t.paidDaily) leavePaidDaily[inW1(l.date) ? 'W1' : 'W2'] += days;
+      }
+      const leaveTotal = sum(Object.values(leaveDays));
+
+      // ลงเวลา
+      let lateCount = 0, lateMin = 0, otHours = 0, attErrors = 0;
+      for (const a of att) {
+        if (a.lateMin > 0) { lateCount++; lateMin += a.lateMin; }
+        otHours += Number(a.otApproved) || 0;
+        if ((a.flags || []).some(f => f !== 'sunday') && !a.resolved) attErrors++;
+      }
+      if (attErrors) warn.push(`ลงเวลาผิดปกติยังไม่แก้ ${attErrors} วัน`);
+      const unreviewedOt = att.filter(a => a.otSuggested > 0 && (a.otApproved === null || a.otApproved === undefined)).length;
+      if (unreviewedOt) warn.push(`OT จากเครื่องสแกนยังไม่อนุมัติ ${unreviewedOt} วัน`);
+      // วันทำงาน (จ-ส) ที่ไม่มีสแกน/ลา/วันหยุด
+      const workdays = dates.filter(d => dow(d) !== 0 && !holMap.has(d) && inEmp(d));
+      const absentDates = att.length ? workdays.filter(d => !attMap.has(d) && !leaveDates.has(d) && d <= todayStr()) : [];
+
+      const otItemsHours = sum(okItems.filter(i => i.code === 'ot_hours'), i => i.amount);
+      const row = {
+        empId: e.id, name: displayName(e), type: e.type, dept: e.dept || '', group: e.group || '',
+        days: {
+          dim, sundays: sundays.length, leaveDays, leaveTotal, leaveDeduct, lateCount, lateMin,
+          otHours: otHours + otItemsHours, absent: absentDates.length, absentDates
+        },
+        w1: { earnings: [], deductions: [] }, w2: { earnings: [], deductions: [] }, warnings: warn
+      };
+
+      let rate, base, ssoWageFull, unpaidDays = 0;
+      const W1items = okItems.filter(i => i.period === 'W1' && i.code !== 'ot_hours');
+      const W2items = okItems.filter(i => i.period !== 'W1' && i.code !== 'ot_hours');
+
+      if (e.type === 'daily') {
+        rate = Number(e.dailyRate) || 0;
+        row.rate = rate;
+        if (!att.length) warn.push('ไม่มีข้อมูลลงเวลาในเดือนนี้ — ค่าแรงรายวันจะเป็น 0');
+        const counted = { W1: 0, W2: 0 }, paidHol = { W1: 0, W2: 0 };
+        for (const a of att) {
+          if (!inEmp(a.date)) continue;
+          if (dow(a.date) === 0 && !s.sundayWorkCountsForDaily) { warn.push(`มีสแกนวันอาทิตย์ ${a.date} — ไม่นับเป็นวันทำงาน`); continue; }
+          counted[inW1(a.date) ? 'W1' : 'W2'] += (a.dayFraction != null ? Number(a.dayFraction) : 1);
+        }
+        for (const h of holidays) {
+          if (!inEmp(h.date) || attMap.has(h.date)) continue;
+          if (!h.deductDaily) paidHol[inW1(h.date) ? 'W1' : 'W2'] += 1;
+        }
+        row.days.worked = counted.W1 + counted.W2;
+        row.days.paidHoliday = paidHol.W1 + paidHol.W2;
+        row.days.paidLeave = leavePaidDaily.W1 + leavePaidDaily.W2;
+        for (const P of ['W1', 'W2']) {
+          const d = counted[P] + paidHol[P] + leavePaidDaily[P];
+          const tgt = row[P.toLowerCase()];
+          tgt.earnings.push({ code: 'wage', name: `ค่าแรง ${fmtN(d)} วัน × ${fmtN(rate)}`, amount: rate * d });
+          tgt.paidDays = d;
+        }
+        base = rate * (row.w1.paidDays + row.w2.paidDays);
+        ssoWageFull = base;
+      } else {
+        const salary = Number(e.salary) || 0, other = Number(e.otherIncome) || 0;
+        base = salary + other;
+        rate = base / s.dayDivisor;
+        row.rate = rate;
+        // ก่อนเริ่มงาน / หลังสิ้นสุด
+        const outside = dates.filter(d => !inEmp(d));
+        const outsideW1 = outside.filter(inW1).length;
+        const holDeduct = holidays.filter(h => h.deductMonthly && inEmp(h.date));
+        const holDeductW1 = holDeduct.filter(h => inW1(h.date)).length;
+        const sundaysEmp = sundays.filter(inEmp);
+        const sunDeduct = e.deductSundays ? Math.max(0, sundaysEmp.length - s.freeSundaysPerMonth) : 0;
+        const sunDeductW1 = Math.min(sunDeduct, sundaysEmp.filter(inW1).length);
+        const absDeduct = s.absence.deductUnexcusedMonthly ? absentDates.length : 0;
+        const absDeductW1 = s.absence.deductUnexcusedMonthly ? absentDates.filter(inW1).length : 0;
+        Object.assign(row.days, { sundayDeduct: sunDeduct, holidayDeduct: holDeduct.length, outside: outside.length });
+
+        // W1: ค่าจ้างที่เกิดขึ้นจริงวันที่ 1–cutoff
+        const unpaidW1 = outsideW1 + leaveDeductW1 + holDeductW1 + sunDeductW1 + absDeductW1;
+        const w1Days = Math.max(0, cutoff - unpaidW1);
+        const w1Salary = ctx.lockedW1 && ctx.lockedW1[e.id] != null
+          ? ctx.lockedW1[e.id]
+          : roundTo(rate * w1Days * s.w1.pct / 100, s.w1.roundStep, s.w1.roundMode);
+        row.w1.paidDays = w1Days;
+        row.w1.earnings.push({ code: 'salary_w1', name: `เงินเดือนงวดแรก ${fmtN(w1Days)} วัน × ${fmtN(rate)}${s.w1.pct !== 100 ? ` × ${s.w1.pct}%` : ''}`, amount: w1Salary });
+
+        // W2: ทั้งเดือน − ที่จ่ายแล้วใน W1
+        row.w2.earnings.push({ code: 'salary', name: 'เงินเดือน', amount: salary });
+        if (other) row.w2.earnings.push({ code: 'other_fixed', name: 'รายได้ประจำอื่น', amount: other });
+        const D = row.w2.deductions;
+        D.push({ code: 'paid_w1', name: 'จ่ายแล้วงวดวันที่ 15', amount: w1Salary });
+        if (outside.length) D.push({ code: 'not_employed', name: `ไม่อยู่ในช่วงจ้าง ${outside.length} วัน`, amount: rate * outside.length });
+        if (leaveDeduct) D.push({ code: 'leave', name: `หักลา ${fmtN(leaveDeduct)} วัน`, amount: rate * leaveDeduct });
+        if (holDeduct.length) D.push({ code: 'holiday', name: `หักวันหยุดร้าน ${holDeduct.length} วัน`, amount: rate * holDeduct.length });
+        if (sunDeduct) D.push({ code: 'sunday', name: `หักวันอาทิตย์ ${sunDeduct} วัน (${sundaysEmp.length} อาทิตย์ − ${s.freeSundaysPerMonth})`, amount: Math.round(rate * sunDeduct) });
+        if (absDeduct) D.push({ code: 'absent', name: `ขาดงาน ${absDeduct} วัน`, amount: rate * absDeduct });
+        unpaidDays = outside.length + leaveDeduct + holDeduct.length + sunDeduct + absDeduct;
+        const ssoBase = s.sso.includeOtherIncome ? base : salary;
+        const prorate = e.ssoProrate === undefined || e.ssoProrate === '' ? s.sso.prorate : !!e.ssoProrate;
+        ssoWageFull = prorate ? ssoBase * (s.dayDivisor - unpaidDays) / s.dayDivisor : ssoBase;
+      }
+
+      // OT (จ่ายปลายเดือน)
+      const hourly = rate / s.hoursPerDay;
+      const otH = row.days.otHours;
+      if (otH > 0) {
+        const amt = roundTo(otH * hourly * s.ot.multiplier, s.ot.roundStep, s.ot.roundMode);
+        row.w2.earnings.push({ code: 'ot_hours', name: `OT ${fmtN(otH)} ชม. × ${fmtN(hourly)}${s.ot.multiplier !== 1 ? ` × ${s.ot.multiplier}` : ''}`, amount: amt });
+      }
+      // ประกันสังคม / กองทุนสงเคราะห์ (W2)
+      let sso = 0;
+      if (s.sso.enabled && e.ssoEnabled !== false) {
+        const b = Math.min(Math.max(ssoWageFull, s.sso.minBase), s.sso.maxBase);
+        sso = roundTo(b * s.sso.ratePct / 100, 1, s.sso.roundMode);
+        if (ssoWageFull <= 0) sso = 0;
+        row.w2.deductions.push({ code: 'sso', name: `ประกันสังคม ${s.sso.ratePct}%`, amount: sso });
+      }
+      if (s.welfare.enabled && e.welfareEnabled !== false && s.welfare.ratePct) {
+        row.w2.deductions.push({ code: 'welfare', name: `กองทุนสงเคราะห์ลูกจ้าง ${s.welfare.ratePct}%`, amount: roundTo(base * s.welfare.ratePct / 100, 1, 'round') });
+      }
+      // มาสาย
+      const lateAmt = lateCount * (s.late.perOccurrence || 0) + lateMin * (s.late.perMinute || 0);
+      if (lateAmt > 0) row.w2.deductions.push({ code: 'late_auto', name: `มาสาย ${lateCount} ครั้ง / ${lateMin} นาที`, amount: lateAmt });
+      // รายการที่กรอก
+      for (const [P, list] of [['w1', W1items], ['w2', W2items]]) {
+        for (const i of list) {
+          const isEarn = ITEM_CODES.earning.some(c => c.code === i.code);
+          row[P][isEarn ? 'earnings' : 'deductions'].push({ code: i.code, name: itemName(i.code) + (i.note ? ` (${i.note})` : ''), amount: Number(i.amount) || 0, itemId: i.id });
+        }
+      }
+      for (const P of ['w1', 'w2']) {
+        const t = row[P];
+        t.gross = sum(t.earnings, x => x.amount);
+        t.deduct = sum(t.deductions, x => x.amount);
+        t.net = roundTo(t.gross - t.deduct, s.netRound.step, s.netRound.mode);
+        if (t.net < 0) warn.push(`ยอดสุทธิ ${P.toUpperCase()} ติดลบ`);
+      }
+      row.sso = sso;
+      row.totalNet = row.w1.net + row.w2.net;
+      rows.push(row);
+    }
+    return { year, month, start, end, paydays: pay, settingsId: s.id, settings: s, rows };
+  }
+
+  // ค่าจ้างตามประวัติ (effectiveFrom ≤ วันที่) — ถ้าไม่มีประวัติใช้ค่าปัจจุบันของพนักงาน
+  function wageAt(e, date) {
+    const h = (e.wageHistory || []).filter(w => w.effectiveFrom && w.effectiveFrom <= date)
+      .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+    return h.length ? h[h.length - 1] : null;
+  }
+
+  function displayName(e) {
+    return (e.nickname ? e.nickname + '-' : '') + [e.firstName, e.lastName].filter(x => x && x !== '-').join(' ');
+  }
+  function fmtN(n) { return Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 }); }
+  function todayStr() { const d = new Date(); return ymd(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
+
+  /* ---------- CSV ---------- */
+  function parseCSV(text) {
+    const rows = []; let row = [], cur = '', q = false;
+    text = text.replace(/^\uFEFF/, '');
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+      else cur += c;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(r => r.some(x => x !== ''));
+  }
+  function toCSV(rows) {
+    return '\uFEFF' + rows.map(r => r.map(v => {
+      const s = v == null ? '' : String(v);
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(',')).join('\r\n');
+  }
+  // แปลงวันที่-เวลาหลายรูปแบบ -> 'YYYY-MM-DD HH:MM'
+  function normDateTime(v, timeV) {
+    if (v == null) return null;
+    let s = String(v).trim();
+    if (timeV != null && String(timeV).trim()) s = s.split(/[ T]/)[0] + ' ' + String(timeV).trim();
+    let m = s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})[ T](\d{1,2}):(\d{2})/);
+    if (m) { let y = +m[1]; if (y > 2400) y -= 543; return `${y}-${pad(m[2])}-${pad(m[3])} ${pad(m[4])}:${m[5]}`; }
+    m = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})[ T](\d{1,2}):(\d{2})/);
+    if (m) { let y = +m[3]; if (y > 2400) y -= 543; return `${y}-${pad(m[2])}-${pad(m[1])} ${pad(m[4])}:${m[5]}`; }
+    return null;
+  }
+
+  const api = { DEFAULT_SETTINGS, ITEM_CODES, itemName, settingsFor, paydays, buildAttendance, compute, roundTo, parseCSV, toCSV, normDateTime, daysInMonth, ymd, dow, displayName, wageAt, todayStr, deepMerge };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PayrollCalc = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* app.js — หน้าจอเว็บแอปเงินเดือน Cockpit M.S. Tire
+ * ทำงานได้ 2 โหมด:
+ *  - Google Apps Script (google.script.run มีอยู่): อ่าน/เขียนข้อมูลใน Google Sheet ในโฟลเดอร์ Drive
+ *  - Standalone/demo: เก็บใน localStorage ของเบราว์เซอร์ พร้อมข้อมูลตัวอย่าง (ชื่อสมมุติ)
+ */
+{
+  const C = window.PayrollCalc;
+  const $ = s => document.querySelector(s);
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = n => (Number(n) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const num = n => (Number(n) || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const pad = n => String(n).padStart(2, '0');
+  const today = C.todayStr;
+  const thDate = s => { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }); };
+  const thMonth = ym => { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('th-TH', { month: 'long', year: 'numeric' }); };
+  const ymNow = () => today().slice(0, 7);
+  const addMonth = (ym, k) => { let [y, m] = ym.split('-').map(Number); m += k; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return `${y}-${pad(m)}`; };
+  const COLLS = ['employees', 'holidays', 'leaves', 'attendance', 'items', 'periods', 'settings', 'audit', 'users'];
+  const TYPE = { monthly: 'รายเดือน', daily: 'รายวัน' };
+  const STATUS = { draft: 'ร่าง', approved: 'อนุมัติแล้ว', locked: 'ล็อก/จ่ายแล้ว' };
+
+  /* ================= Storage ================= */
+  const isGAS = !!(window.google && google.script && google.script.run);
+  const gas = (fn, ...args) => new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
+  const LS = 'mstPayroll.v1';
+  const Store = {
+    db: Object.fromEntries(COLLS.map(c => [c, []])),
+    me: { email: '', role: 'Admin', empId: '' },
+    async load() {
+      if (isGAS) {
+        const r = await gas('apiLoad');
+        for (const c of COLLS) this.db[c] = r.data[c] || [];
+        this.me = r.me; this.dbUrl = r.dbUrl; this.folderUrl = r.folderUrl;
+      } else {
+        try { const raw = localStorage.getItem(LS); if (raw) Object.assign(this.db, JSON.parse(raw)); } catch (e) { }
+        if (!this.db.employees.length) seedDemo();
+        let role = 'Admin'; try { role = localStorage.getItem(LS + '.role') || 'Admin'; } catch (e) { }
+        this.me = { email: 'demo@เครื่องนี้', role, empId: role === 'Employee' ? (this.db.employees[0] || {}).id : '' };
+      }
+      if (!this.db.settings.length) this.db.settings.push(JSON.parse(JSON.stringify(C.DEFAULT_SETTINGS)));
+    },
+    save() { if (!isGAS) try { localStorage.setItem(LS, JSON.stringify(this.db)); } catch (e) { } },
+    async put(coll, recs, action) {
+      recs = [].concat(recs);
+      const now = new Date().toISOString();
+      for (const r of recs) { r.updatedAt = now; r.updatedBy = this.me.email; }
+      const aud = { id: uid(), at: now, user: this.me.email, action: action || `บันทึก ${coll}`, entity: coll, ids: recs.map(r => r.id).slice(0, 15).join(', ') + (recs.length > 15 ? ` …(+${recs.length - 15})` : ''), count: recs.length };
+      if (isGAS) { for (let i = 0; i < recs.length; i += 400) await gas('apiPut', coll, recs.slice(i, i + 400), i === 0 ? aud : null); }
+      for (const r of recs) { const i = this.db[coll].findIndex(x => x.id === r.id); if (i >= 0) this.db[coll][i] = r; else this.db[coll].push(r); }
+      this.db.audit.push(aud); this.save();
+    },
+    async remove(coll, ids, action) {
+      ids = [].concat(ids);
+      const aud = { id: uid(), at: new Date().toISOString(), user: this.me.email, action: action || `ลบ ${coll}`, entity: coll, ids: ids.slice(0, 15).join(', '), count: ids.length };
+      if (isGAS) await gas('apiRemove', coll, ids, aud);
+      this.db[coll] = this.db[coll].filter(x => !ids.includes(x.id));
+      this.db.audit.push(aud); this.save();
+    },
+    async log(action, detail) {
+      const aud = { id: uid(), at: new Date().toISOString(), user: this.me.email, action, entity: 'view', ids: detail || '', count: 0 };
+      if (isGAS) gas('apiAudit', aud).catch(() => { });
+      this.db.audit.push(aud); this.save();
+    }
+  };
+  const db = () => Store.db;
+
+  /* ================= สิทธิ์ ================= */
+  const ROLES = { Admin: 'ผู้ดูแลระบบ', HR: 'HR', Payroll: 'ผู้คำนวณเงินเดือน', Approver: 'ผู้อนุมัติ', Employee: 'พนักงาน (ดูสลิปตนเอง)' };
+  const PERM = {
+    Admin: ['*'],
+    HR: ['employees', 'sensitive', 'attendance', 'leave', 'holiday', 'items', 'payroll', 'slips', 'reports'],
+    Payroll: ['attendance', 'items', 'payroll', 'slips', 'reports'],
+    Approver: ['payroll', 'approve', 'leave_approve', 'item_approve', 'slips', 'reports', 'attendance_view'],
+    Employee: ['own_slip']
+  };
+  const can = p => { const l = PERM[Store.me.role] || []; return l.includes('*') || l.includes(p); };
+  const mask = v => v ? String(v).replace(/.(?=.{4})/g, '•') : '';
+
+  /* ================= UI helpers ================= */
+  const ui = { ym: ymNow(), period: 'W1', empFilter: '', attEmp: '', slipEmp: '', slipPeriod: 'W2', report: 'register', detail: null };
+  let toastT;
+  function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = bad ? 'show bad' : 'show'; clearTimeout(toastT); toastT = setTimeout(() => t.className = '', 3500); }
+  function modal(title, body, buttons) {
+    return new Promise(resolve => {
+      const d = $('#modal');
+      d.innerHTML = `<form method="dialog"><h3>${esc(title)}</h3><div class="mbody">${body}</div><div class="mbtns">${(buttons || [['ok', 'ตกลง', 'primary']]).map(([v, l, cls]) => `<button value="${v}" class="${cls || ''}">${esc(l)}</button>`).join('')}</div></form>`;
+      d.onclose = () => resolve({ value: d.returnValue, form: d.querySelector('.mbody') });
+      d.showModal();
+      const f = d.querySelector('input,select,textarea'); if (f) f.focus();
+    });
+  }
+  const confirmBox = async (title, text, okLabel = 'ยืนยัน') => (await modal(title, `<p>${esc(text)}</p>`, [['cancel', 'ยกเลิก'], ['ok', okLabel, 'primary']])).value === 'ok';
+  function exportBox(name, text) {
+    modal(`ส่งออก ${name}`, `<p class="muted">กด "ดาวน์โหลด" หรือ "คัดลอก" แล้ววางใน Excel / Google Sheets</p><textarea id="exp-text" rows="10" readonly>${esc(text)}</textarea>`, [['close', 'ปิด'], ['copy', 'คัดลอก'], ['dl', 'ดาวน์โหลด', 'primary']]).then(r => {
+      if (r.value === 'copy') navigator.clipboard.writeText(text).then(() => toast('คัดลอกแล้ว'), () => toast('คัดลอกไม่ได้ — เลือกข้อความแล้วกด Ctrl+C', true));
+      if (r.value === 'dl') { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: name.endsWith('.json') ? 'application/json' : 'text/csv;charset=utf-8' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { toast('ดาวน์โหลดไม่ได้ในหน้านี้ — ใช้ปุ่มคัดลอก', true); } }
+    });
+    Store.log('ส่งออกข้อมูล', name);
+  }
+  // ฟอร์มทั่วไป: fields = [{k,label,type,opts,req,hint,full}]
+  function formHTML(fields, v) {
+    return `<div class="grid">` + fields.map(f => {
+      const val = v[f.k] ?? f.def ?? '';
+      const id = 'f-' + f.k;
+      let input;
+      if (f.type === 'select') input = `<select id="${id}" name="${f.k}">${f.opts.map(o => { const [ov, ol] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(ov)}" ${String(val) === String(ov) ? 'selected' : ''}>${esc(ol)}</option>`; }).join('')}</select>`;
+      else if (f.type === 'check') input = `<label class="chk"><input type="checkbox" id="${id}" name="${f.k}" ${val === true || val === 'true' ? 'checked' : ''}> ${esc(f.text || 'ใช่')}</label>`;
+      else if (f.type === 'textarea') input = `<textarea id="${id}" name="${f.k}" rows="2">${esc(val)}</textarea>`;
+      else input = `<input id="${id}" name="${f.k}" type="${f.type || 'text'}" ${f.type === 'number' ? 'step="any"' : ''} value="${esc(val)}" ${f.req ? 'required' : ''} ${f.ro ? 'readonly' : ''}>`;
+      return `<div class="fld ${f.full ? 'full' : ''}"><label for="${id}">${esc(f.label)}${f.req ? ' *' : ''}</label>${input}${f.hint ? `<small>${esc(f.hint)}</small>` : ''}</div>`;
+    }).join('') + `</div>`;
+  }
+  function readForm(root, fields) {
+    const o = {};
+    for (const f of fields) {
+      const el = root.querySelector(`[name="${f.k}"]`); if (!el) continue;
+      o[f.k] = f.type === 'check' ? el.checked : f.type === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value.trim();
+    }
+    return o;
+  }
+  const empById = id => db().employees.find(e => e.id === id);
+  const empName = id => { const e = empById(id); return e ? C.displayName(e) : id; };
+  const empOptions = (all) => (all ? [['', 'ทุกคน']] : []).concat(db().employees.filter(e => e.status !== 'สิ้นสุด').map(e => [e.id, `${e.id} ${C.displayName(e)}`]));
+  const settingsNow = () => C.settingsFor(db().settings, ui.ym + '-01');
+
+  /* ================= การคำนวณ + งวด ================= */
+  const periodRec = (ym, P) => db().periods.find(p => p.id === `${ym}-${P}`);
+  const pStatus = (ym, P) => (periodRec(ym, P) || {}).status || 'draft';
+  function computeMonth(ym) {
+    const [y, m] = ym.split('-').map(Number);
+    const w1 = periodRec(ym, 'W1');
+    let lockedW1 = null;
+    if (w1 && w1.status !== 'draft' && w1.snapshot) {
+      lockedW1 = {};
+      for (const r of w1.snapshot.rows) { const s = r.w1.earnings.find(x => x.code === 'salary_w1'); if (s) lockedW1[r.empId] = s.amount; }
+    }
+    return C.compute({ year: y, month: m, employees: db().employees, holidays: db().holidays, leaves: db().leaves, attendance: db().attendance, items: db().items, settings: db().settings, lockedW1 });
+  }
+  // แถวที่ใช้แสดง: งวดที่อนุมัติแล้วใช้ snapshot
+  function periodRows(ym, P) {
+    const rec = periodRec(ym, P);
+    const live = computeMonth(ym);
+    if (rec && rec.status !== 'draft' && rec.snapshot) {
+      const diffs = rec.snapshot.rows.filter(r => { const l = live.rows.find(x => x.empId === r.empId); return !l || l[P.toLowerCase()].net !== r[P.toLowerCase()].net; })
+        .map(r => ({ empId: r.empId, snap: r[P.toLowerCase()].net, live: (live.rows.find(x => x.empId === r.empId) || { [P.toLowerCase()]: { net: 0 } })[P.toLowerCase()].net }));
+      return { rows: rec.snapshot.rows, paydays: rec.snapshot.paydays, snapshot: true, diffs, live };
+    }
+    return { rows: live.rows, paydays: live.paydays, snapshot: false, diffs: [], live };
+  }
+  const periodOpen = (ym, P) => pStatus(ym, P) === 'draft';
+
+  /* ================= Views ================= */
+  const VIEWS = {
+    dashboard: { t: 'ภาพรวม', p: () => !can('own_slip') || can('*') },
+    employees: { t: 'พนักงาน', p: () => can('employees') || can('sensitive') },
+    attendance: { t: 'ลงเวลา', p: () => can('attendance') || can('attendance_view') },
+    leave: { t: 'ลาและวันหยุด', p: () => can('leave') || can('leave_approve') || can('holiday') },
+    payroll: { t: 'เงินเดือน W1/W2', p: () => can('payroll') },
+    slips: { t: 'สลิป', p: () => can('slips') || can('own_slip') },
+    reports: { t: 'รายงาน', p: () => can('reports') },
+    settings: { t: 'ตั้งค่า', p: () => can('*') },
+    audit: { t: 'ประวัติการใช้งาน', p: () => can('*') }
+  };
+  function route() {
+    let v = (location.hash || '').slice(1);
+    const allowed = Object.keys(VIEWS).filter(k => VIEWS[k].p());
+    if (!allowed.includes(v)) v = allowed[0];
+    $('#nav').innerHTML = allowed.map(k => `<a href="#${k}" class="${k === v ? 'on' : ''}">${VIEWS[k].t}</a>`).join('');
+    $('#who').innerHTML = isGAS ? `${esc(Store.me.email)} · ${esc(ROLES[Store.me.role] || Store.me.role)}`
+      : `<label>โหมดตัวอย่าง · บทบาท <select id="role-switch">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${k === Store.me.role ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+    ui.view = v;
+    $('#view').innerHTML = R[v]();
+    if (AFTER[v]) AFTER[v]();
+  }
+  const rerender = () => route();
+  const monthBar = (extra = '') => `<div class="bar"><button data-act="month" data-k="-1" aria-label="เดือนก่อน">‹</button><input type="month" id="ym" value="${ui.ym}"><button data-act="month" data-k="1" aria-label="เดือนถัดไป">›</button><strong>${esc(thMonth(ui.ym))}</strong>${extra}</div>`;
+
+  const R = {};
+  const AFTER = {};
+
+  /* ----- Dashboard ----- */
+  R.dashboard = () => {
+    const comp = computeMonth(ui.ym);
+    const emps = db().employees.filter(e => e.status === 'ทำงาน');
+    const attErr = db().attendance.filter(a => a.date.startsWith(ui.ym) && (a.flags || []).some(f => f !== 'sunday') && !a.resolved).length;
+    const pendItems = db().items.filter(i => i.status !== 'approved' && `${i.year}-${pad(i.month)}` === ui.ym);
+    const pendLeave = db().leaves.filter(l => l.status === 'pending');
+    const warnRows = comp.rows.filter(r => r.warnings.length).length;
+    const tot = P => comp.rows.reduce((s, r) => s + r[P].net, 0);
+    const card = (label, val, sub, href) => `<a class="stat" href="#${href}"><span>${label}</span><b>${val}</b><small>${sub || ''}</small></a>`;
+    return monthBar() + `<section class="hero"><div><h1>รอบจ่าย ${esc(thMonth(ui.ym))}</h1>
+      <p>งวด W1 (1–15) จ่าย <b>${thDate(comp.paydays.W1)}</b> · สถานะ ${STATUS[pStatus(ui.ym, 'W1')]}<br>งวด W2 (16–สิ้นเดือน) จ่าย <b>${thDate(comp.paydays.W2)}</b> · สถานะ ${STATUS[pStatus(ui.ym, 'W2')]}</p></div>
+      <div class="bigs"><div><span>W1 สุทธิรวม</span><b>${money(tot('w1'))}</b></div><div><span>W2 สุทธิรวม</span><b>${money(tot('w2'))}</b></div></div></section>
+      <div class="stats">
+      ${card('พนักงานที่ทำงาน', emps.length, `รายเดือน ${emps.filter(e => e.type === 'monthly').length} · รายวัน ${emps.filter(e => e.type === 'daily').length}`, 'employees')}
+      ${card('ลงเวลาผิดพลาด', attErr, 'ยังไม่แก้ในเดือนนี้', 'attendance')}
+      ${card('รายการรออนุมัติ', pendItems.length, `รวม ${money(pendItems.reduce((s, i) => s + (Number(i.amount) || 0), 0))} บาท`, 'payroll')}
+      ${card('ใบลารออนุมัติ', pendLeave.length, '', 'leave')}
+      ${card('พนักงานมีข้อเตือน', warnRows, 'ตรวจก่อนอนุมัติงวด', 'payroll')}
+      </div>
+      ${isGAS ? `<p class="muted">ข้อมูลเก็บที่ <a href="${esc(Store.dbUrl)}" target="_blank" rel="noopener">Google Sheet ฐานข้อมูล</a> ในโฟลเดอร์ <a href="${esc(Store.folderUrl)}" target="_blank" rel="noopener">Drive</a></p>`
+        : `<p class="note">โหมดตัวอย่าง: ข้อมูลเป็นชื่อสมมุติและเก็บเฉพาะในเบราว์เซอร์นี้ ใช้งานจริงให้ติดตั้งบน Google Apps Script ตามคู่มือ README เพื่อเก็บข้อมูลใน Google Drive</p>`}`;
+  };
+
+  /* ----- พนักงาน ----- */
+  const EMP_FIELDS = () => {
+    const s = settingsNow();
+    return [
+      { k: 'id', label: 'รหัสพนักงาน', req: true }, { k: 'nickname', label: 'ชื่อเล่น' },
+      { k: 'firstName', label: 'ชื่อ', req: true }, { k: 'lastName', label: 'นามสกุล' },
+      { k: 'gender', label: 'เพศ', type: 'select', opts: ['', 'ชาย', 'หญิง', 'ไม่ระบุ'] },
+      { k: 'type', label: 'ประเภทการจ้าง', type: 'select', opts: [['monthly', 'รายเดือน'], ['daily', 'รายวัน']] },
+      { k: 'dept', label: 'แผนก' },
+      { k: 'group', label: 'กลุ่มเวลา (กะ)', type: 'select', opts: s.groups.map(g => [g.id, `${g.name} (${g.checkinFrom}–${g.checkinTo})`]) },
+      { k: 'birthDate', label: 'วันเกิด', type: 'date' }, { k: 'startDate', label: 'วันที่เริ่มงาน', type: 'date', req: true },
+      { k: 'endDate', label: 'วันที่สิ้นสุด', type: 'date' },
+      { k: 'status', label: 'สถานะ', type: 'select', opts: ['ทำงาน', 'พักงาน', 'สิ้นสุด'] },
+      { k: 'salary', label: 'ฐานเงินเดือน (รายเดือน)', type: 'number', hint: 'ใช้เป็นฐานประกันสังคม' },
+      { k: 'otherIncome', label: 'รายได้ประจำอื่น/เดือน', type: 'number', hint: 'ไม่รวมในฐานประกันสังคม (ตั้งค่าได้)' },
+      { k: 'dailyRate', label: 'ค่าแรงรายวัน', type: 'number' },
+      { k: 'wageEffective', label: 'ค่าจ้างใหม่มีผลตั้งแต่', type: 'date', hint: 'กรอกเมื่อเปลี่ยนค่าจ้าง' },
+      { k: 'wageReason', label: 'เหตุผลการเปลี่ยนค่าจ้าง' },
+      { k: 'deductSundays', label: 'หักวันอาทิตย์', type: 'check', text: `หักอาทิตย์ที่เกิน ${s.freeSundaysPerMonth} วัน/เดือน` },
+      { k: 'ssoEnabled', label: 'ประกันสังคม', type: 'check', text: 'หักประกันสังคม', def: true },
+      { k: 'ssoProrate', label: 'ฐานประกันสังคม', type: 'select', opts: [['', 'ตามค่าตั้ง'], ['true', 'ตามวันที่ได้รับค่าจ้าง'], ['false', 'เต็มเดือน']] },
+      { k: 'scanId', label: 'รหัสในเครื่องสแกน (EnNo)' },
+      { k: 'phone', label: 'เบอร์ติดต่อ' },
+      { k: 'payMethod', label: 'วิธีรับเงิน', type: 'select', opts: ['เงินสด', 'โอนธนาคาร'] },
+      ...(can('sensitive') ? [{ k: 'taxId', label: 'เลขประจำตัวผู้เสียภาษี' }, { k: 'bankAccount', label: 'เลขบัญชี' }] : []),
+      { k: 'note', label: 'หมายเหตุ', type: 'textarea', full: true }
+    ];
+  };
+  const age = d => { if (!d) return ''; const b = new Date(d), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a; };
+  R.employees = () => {
+    const q = ui.empFilter.toLowerCase();
+    const list = db().employees.filter(e => !q || JSON.stringify([e.id, e.firstName, e.lastName, e.nickname, e.dept]).toLowerCase().includes(q))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    return `<div class="bar"><input id="emp-q" type="search" placeholder="ค้นหา รหัส ชื่อ แผนก" value="${esc(ui.empFilter)}">
+      ${can('employees') ? `<button class="primary" data-act="emp-edit">+ เพิ่มพนักงาน</button><button data-act="emp-import">นำเข้า CSV</button>` : ''}<button data-act="emp-export">ส่งออก CSV</button></div>
+      <div class="scroll"><table class="stack"><thead><tr><th>รหัส</th><th>ชื่อ</th><th>ประเภท</th><th>แผนก</th><th>อายุ</th><th class="r">ค่าจ้าง</th><th class="r">รายรับประจำ/เดือน</th><th>สถานะ</th>${can('sensitive') ? '<th>เลขผู้เสียภาษี</th>' : ''}<th></th></tr></thead><tbody>
+      ${list.map(e => `<tr><td>${esc(e.id)}</td><td>${esc(C.displayName(e))}</td><td>${TYPE[e.type] || ''}</td><td>${esc(e.dept)}</td><td>${age(e.birthDate)}</td>
+        <td class="r">${e.type === 'daily' ? money(e.dailyRate) + '/วัน' : money(e.salary)}</td>
+        <td class="r">${e.type === 'daily' ? money(e.dailyRate * 26) + ' (26 วัน)' : money((+e.salary || 0) + (+e.otherIncome || 0))}</td>
+        <td><span class="tag ${e.status === 'ทำงาน' ? 'ok' : ''}">${esc(e.status)}</span></td>${can('sensitive') ? `<td>${esc(mask(e.taxId))}</td>` : ''}
+        <td>${can('employees') ? `<button data-act="emp-edit" data-id="${esc(e.id)}">แก้ไข</button>` : ''} <button data-act="emp-hist" data-id="${esc(e.id)}">ประวัติ</button></td></tr>`).join('')}
+      </tbody></table></div>`;
+  };
+  AFTER.employees = () => { $('#emp-q').addEventListener('input', e => { ui.empFilter = e.target.value; const pos = e.target.selectionStart; rerender(); const n = $('#emp-q'); n.focus(); n.setSelectionRange(pos, pos); }); };
+
+  async function editEmployee(id) {
+    const old = id ? empById(id) : null;
+    const fields = EMP_FIELDS();
+    const v = old ? Object.assign({}, old, { ssoProrate: old.ssoProrate === undefined ? '' : String(old.ssoProrate) }) : { type: 'monthly', status: 'ทำงาน', group: 'tech', ssoEnabled: true, deductSundays: false, startDate: today(), payMethod: 'เงินสด' };
+    const r = await modal(old ? `แก้ไข ${C.displayName(old)}` : 'เพิ่มพนักงาน', formHTML(fields, v), [['cancel', 'ยกเลิก'], ['ok', 'บันทึก', 'primary']]);
+    if (r.value !== 'ok') return;
+    const f = readForm(r.form, fields);
+    if (!f.id || !f.firstName) return toast('กรอกรหัสและชื่อ', true);
+    if (!old && empById(f.id)) return toast('รหัสพนักงานซ้ำ', true);
+    if (old && f.id !== old.id) return toast('เปลี่ยนรหัสพนักงานไม่ได้ (ใช้อ้างอิงข้อมูลเดิม)', true);
+    if (f.scanId && db().employees.some(e => e.scanId == f.scanId && e.id !== f.id)) return toast('รหัสเครื่องสแกนซ้ำกับคนอื่น', true);
+    const rec = Object.assign({}, old || {}, f);
+    rec.ssoProrate = f.ssoProrate === '' ? undefined : f.ssoProrate === 'true';
+    const wageChanged = !old || ['salary', 'otherIncome', 'dailyRate'].some(k => Number(old[k] || 0) !== Number(f[k] || 0));
+    if (wageChanged) {
+      rec.wageHistory = (old && old.wageHistory ? old.wageHistory.slice() : []);
+      rec.wageHistory.push({ effectiveFrom: f.wageEffective || (old ? today() : f.startDate || today()), salary: Number(f.salary) || 0, otherIncome: Number(f.otherIncome) || 0, dailyRate: Number(f.dailyRate) || 0, reason: f.wageReason || (old ? '' : 'ค่าจ้างเริ่มต้น'), by: Store.me.email, at: new Date().toISOString() });
+    }
+    delete rec.wageEffective; delete rec.wageReason;
+    await Store.put('employees', rec, old ? `แก้ไขพนักงาน ${rec.id}${wageChanged ? ' (เปลี่ยนค่าจ้าง)' : ''}` : `เพิ่มพนักงาน ${rec.id}`);
+    toast('บันทึกแล้ว'); rerender();
+  }
+  function empHistory(id) {
+    const e = empById(id);
+    const wh = (e.wageHistory || []).slice().reverse();
+    const au = db().audit.filter(a => a.entity === 'employees' && String(a.ids).split(', ').includes(id)).slice(-30).reverse();
+    modal(`ประวัติ ${C.displayName(e)}`, `<h4>ประวัติค่าจ้าง</h4><table><tr><th>มีผล</th><th class="r">เงินเดือน</th><th class="r">รายได้อื่น</th><th class="r">รายวัน</th><th>เหตุผล</th><th>โดย</th></tr>
+      ${wh.map(w => `<tr><td>${thDate(w.effectiveFrom)}</td><td class="r">${money(w.salary)}</td><td class="r">${money(w.otherIncome)}</td><td class="r">${money(w.dailyRate)}</td><td>${esc(w.reason)}</td><td>${esc(w.by)}</td></tr>`).join('') || '<tr><td colspan="6">—</td></tr>'}</table>
+      <h4>การแก้ไข</h4><ul>${au.map(a => `<li>${new Date(a.at).toLocaleString('th-TH')} · ${esc(a.user)} · ${esc(a.action)}</li>`).join('') || '<li>—</li>'}</ul>`);
+  }
+  // นำเข้าพนักงานจาก CSV (หัวคอลัมน์แบบชีต "ข้อมูลพนักงาน" เดิม)
+  async function importEmployees() {
+    const r = await modal('นำเข้าพนักงานจาก CSV', `<p class="muted">ใช้หัวคอลัมน์แบบชีต "ข้อมูลพนักงาน" เดิม: รหัสพนักงาน, ชื่อ, นามสกุล, ชื่อเล่น, เพศ, ประเภท, แผนก, วันเกิด, วันที่เริ่มงาน, ฐานเงินเดือน*, รายได้อื่นๆ, สถานะ, เลขผู้เสียภาษี, เบอร์ติดต่อ (ไฟล์ → ดาวน์โหลด → CSV)</p><input type="file" id="emp-file" accept=".csv,text/csv">`, [['cancel', 'ยกเลิก'], ['ok', 'นำเข้า', 'primary']]);
+    if (r.value !== 'ok') return;
+    const file = r.form.querySelector('#emp-file').files[0]; if (!file) return;
+    const rows = C.parseCSV(await file.text());
+    const H = rows[0].map(h => h.trim());
+    const col = (...names) => H.findIndex(h => names.includes(h));
+    const ix = { id: col('รหัสพนักงาน'), fn: col('ชื่อ'), ln: col('นามสกุล'), nn: col('ชื่อเล่น'), g: col('เพศ'), t: col('ประเภท'), d: col('แผนก'), b: col('วันเกิด'), s: col('วันที่เริ่มงาน'), sal: col('ฐานเงินเดือน*', 'ฐานเงินเดือน'), oth: col('รายได้อื่นๆ'), st: col('สถานะ'), tax: col('เลขผู้เสียภาษี'), ph: col('เบอร์ติดต่อ') };
+    if (ix.id < 0) return toast('ไม่พบคอลัมน์ "รหัสพนักงาน"', true);
+    const dt = v => { if (!v) return ''; const n = C.normDateTime(v + ' 00:00'); return n ? n.slice(0, 10) : (/^\d{5}$/.test(v) ? serial(v) : ''); };
+    const serial = v => { const d = new Date(Date.UTC(1899, 11, 30) + Number(v) * 864e5); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; };
+    const recs = [];
+    for (const row of rows.slice(1)) {
+      const g = i => i >= 0 ? (row[i] || '').trim() : '';
+      if (!g(ix.id)) continue;
+      const daily = g(ix.t) === 'รายวัน';
+      const sal = Number(g(ix.sal).replace(/,/g, '')) || 0;
+      const old = empById(g(ix.id)) || {};
+      const startDate = dt(g(ix.s)) || old.startDate || '2020-01-01';
+      recs.push(Object.assign({}, old, {
+        id: g(ix.id), firstName: g(ix.fn), lastName: g(ix.ln), nickname: g(ix.nn), gender: g(ix.g), type: daily ? 'daily' : 'monthly', dept: g(ix.d),
+        birthDate: dt(g(ix.b)), startDate, salary: daily ? 0 : sal, dailyRate: daily ? Math.round(sal / 30 * 100) / 100 : 0, otherIncome: Number(g(ix.oth).replace(/,/g, '')) || 0,
+        status: /inactive|ลาออก|สิ้นสุด/i.test(g(ix.st)) ? 'สิ้นสุด' : 'ทำงาน', taxId: g(ix.tax) || old.taxId, phone: g(ix.ph) || old.phone,
+        group: old.group || 'tech', ssoEnabled: old.ssoEnabled !== false, deductSundays: !!old.deductSundays, scanId: old.scanId || String(Number(g(ix.id).slice(-3)) || ''), payMethod: old.payMethod || 'เงินสด'
+      }));
+    }
+    if (!await confirmBox('ยืนยันนำเข้า', `พบ ${recs.length} คน (อัปเดตคนเดิม ${recs.filter(r => empById(r.id)).length} คน) ตรวจ "กลุ่มเวลา", "หักวันอาทิตย์" และ "รหัสเครื่องสแกน" หลังนำเข้า`)) return;
+    await Store.put('employees', recs, `นำเข้าพนักงาน ${recs.length} คน`);
+    toast('นำเข้าแล้ว'); rerender();
+  }
+  function exportEmployees() {
+    const sens = can('sensitive');
+    const H = ['รหัสพนักงาน', 'ชื่อ', 'นามสกุล', 'ชื่อเล่น', 'เพศ', 'ประเภท', 'แผนก', 'กลุ่มเวลา', 'วันเกิด', 'อายุ', 'วันที่เริ่มงาน', 'ฐานเงินเดือน', 'รายได้อื่นๆ', 'ค่าแรงรายวัน', 'รายรับประจำต่อเดือน', 'หักวันอาทิตย์', 'รหัสเครื่องสแกน', 'สถานะ', 'วิธีรับเงิน', ...(sens ? ['เลขผู้เสียภาษี', 'เลขบัญชี'] : []), 'เบอร์ติดต่อ'];
+    exportBox('employees.csv', C.toCSV([H, ...db().employees.map(e => [e.id, e.firstName, e.lastName, e.nickname, e.gender, TYPE[e.type], e.dept, e.group, e.birthDate, age(e.birthDate), e.startDate, e.salary, e.otherIncome, e.dailyRate, (+e.salary || 0) + (+e.otherIncome || 0), e.deductSundays ? 'ใช่' : '', e.scanId, e.status, e.payMethod, ...(sens ? [e.taxId, e.bankAccount] : []), e.phone])]));
+  }
+
+  /* ----- ลงเวลา ----- */
+  R.attendance = () => {
+    const att = db().attendance.filter(a => a.date.startsWith(ui.ym) && (!ui.attEmp || a.empId === ui.attEmp))
+      .sort((a, b) => (a.date + a.empId).localeCompare(b.date + b.empId));
+    const errs = att.filter(a => (a.flags || []).some(f => f !== 'sunday') && !a.resolved);
+    const edit = can('attendance');
+    return monthBar(`<select id="att-emp">${empOptions(true).map(([v, l]) => `<option value="${esc(v)}" ${v === ui.attEmp ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`) +
+      (edit ? `<section class="panel"><h2>นำเข้าข้อมูลสแกนลายนิ้วมือ</h2>
+      <p class="muted">รองรับ CSV / XLSX จากเครื่องสแกน (เช่นคอลัมน์ EnNo + DateTime) ระบบจับคู่รหัสกับ "รหัสในเครื่องสแกน" ของพนักงาน ตัดแถวซ้ำ และไม่ทับข้อมูลวันที่นำเข้าแล้ว</p>
+      <div class="bar"><input type="file" id="scan-file" accept=".csv,.xlsx,.xls,text/csv"><button data-act="att-add">+ ลงเวลาเอง</button>
+      <button data-act="att-ot-all">อนุมัติ OT ตามเครื่องแนะนำ (ที่ยังไม่ตรวจ)</button></div><div id="scan-preview"></div></section>` : '') +
+      `<h2>รายการลงเวลา ${errs.length ? `<span class="tag bad">ผิดพลาด ${errs.length}</span>` : ''}</h2>
+      <div class="scroll"><table class="stack"><thead><tr><th>วันที่</th><th>พนักงาน</th><th>เข้า</th><th>ออก</th><th>สแกนทั้งหมด</th><th class="r">สาย (นาที)</th><th class="r">OT แนะนำ</th><th class="r">OT อนุมัติ (ชม.)</th><th>สถานะ</th><th></th></tr></thead><tbody>
+      ${att.map(a => { const bad = (a.flags || []).filter(f => f !== 'sunday'); return `<tr class="${bad.length && !a.resolved ? 'warn' : ''}"><td>${thDate(a.date)}${C.dow(a.date) === 0 ? ' <span class="tag">อา.</span>' : ''}</td><td>${esc(empName(a.empId))}</td><td>${esc(a.in || '')}</td><td>${esc(a.out || '—')}</td><td class="small">${esc((a.punches || []).join(' '))}</td><td class="r">${a.lateMin || ''}</td><td class="r">${a.otSuggested || ''}</td>
+      <td class="r">${edit ? `<input class="num" type="number" step="0.5" min="0" data-chg="att-ot" data-id="${esc(a.id)}" value="${a.otApproved ?? ''}" placeholder="${a.otSuggested || 0}" aria-label="OT อนุมัติ">` : (a.otApproved ?? '')}</td>
+      <td>${bad.map(f => `<span class="tag bad">${f === 'missing_out' ? 'ไม่มีเวลาออก' : f === 'odd_punches' ? 'สแกนเลขคี่' : esc(f)}</span>`).join('')}${a.resolved ? '<span class="tag ok">แก้แล้ว</span>' : ''}${a.source === 'manual' ? '<span class="tag">กรอกเอง</span>' : ''}</td>
+      <td>${edit ? `<button data-act="att-edit" data-id="${esc(a.id)}">แก้ไข</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="10">ยังไม่มีข้อมูลเดือนนี้</td></tr>'}
+      </tbody></table></div>`;
+  };
+  AFTER.attendance = () => {
+    $('#att-emp').addEventListener('change', e => { ui.attEmp = e.target.value; rerender(); });
+    const f = $('#scan-file'); if (f) f.addEventListener('change', () => f.files[0] && readScanFile(f.files[0]));
+  };
+  let scanState = null;
+  async function readScanFile(file) {
+    let rows;
+    if (/\.xlsx?$/i.test(file.name)) {
+      if (!window.XLSX) return toast('อ่าน XLSX ไม่ได้ (โหลดไลบรารีไม่สำเร็จ) — บันทึกเป็น CSV แล้วลองใหม่', true);
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: false, raw: false });
+      rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+    } else rows = C.parseCSV(await file.text());
+    if (rows.length < 2) return toast('ไฟล์ว่าง', true);
+    const H = rows[0].map(h => String(h).trim());
+    const guess = (...n) => { for (const x of n) { const i = H.findIndex(h => h.toLowerCase() === x.toLowerCase()); if (i >= 0) return i; } return -1; };
+    scanState = { file, rows, H, map: { id: guess('EnNo', 'AC-No.', 'UserID', 'รหัส', 'ID'), dt: guess('DateTime', 'Date/Time', 'Time', 'วันเวลา'), date: -1, time: -1 } };
+    renderScanMap();
+  }
+  function renderScanMap() {
+    const { H, map, rows } = scanState;
+    const sel = (k, label) => `<div class="fld"><label for="map-${k}">${label}</label><select id="map-${k}" data-chg="scan-map" data-k="${k}"><option value="-1">—</option>${H.map((h, i) => `<option value="${i}" ${map[k] === i ? 'selected' : ''}>${esc(h || 'คอลัมน์ ' + (i + 1))}</option>`).join('')}</select></div>`;
+    const punches = [];
+    const bad = [];
+    rows.slice(1).forEach((r, i) => {
+      const id = map.id >= 0 ? String(r[map.id] ?? '').trim() : '';
+      const dt = map.dt >= 0 ? C.normDateTime(r[map.dt]) : C.normDateTime(r[map.date], r[map.time]);
+      if (!id || !dt) { bad.push(i + 2); return; }
+      punches.push({ row: i + 2, scanId: id, dateTime: dt });
+    });
+    const res = C.buildAttendance(punches, db().employees, db().settings, db().attendance);
+    scanState.res = res;
+    const fresh = res.records.filter(r => !r.duplicateOfExisting);
+    const unknown = [...new Set(res.errors.filter(e => e.type === 'unknown_id').map(e => e.scanId))];
+    const months = [...new Set(res.records.map(r => r.date.slice(0, 7)))];
+    $('#scan-preview').innerHTML = `<div class="grid">${sel('id', 'คอลัมน์รหัส (EnNo)')}${sel('dt', 'คอลัมน์วันเวลา')}${sel('date', 'หรือ คอลัมน์วันที่')}${sel('time', 'และ คอลัมน์เวลา')}</div>
+      <div class="stats"><div class="stat"><span>แถวในไฟล์</span><b>${rows.length - 1}</b><small>อ่านไม่ได้ ${bad.length} แถว${bad.length ? ' (เช่น ' + bad.slice(0, 5).join(', ') + ')' : ''}</small></div>
+      <div class="stat"><span>วัน-คน ใหม่</span><b>${fresh.length}</b><small>เดือน ${months.map(esc).join(', ')}</small></div>
+      <div class="stat"><span>มีอยู่แล้ว (ข้าม)</span><b>${res.records.length - fresh.length}</b><small>แถวซ้ำในไฟล์ ${res.dupRows}</small></div>
+      <div class="stat"><span>รหัสไม่รู้จัก</span><b>${unknown.length}</b><small>${unknown.slice(0, 12).map(esc).join(', ')}</small></div></div>
+      ${res.errors.filter(e => e.type !== 'unknown_id').length ? `<details><summary>รายการต้องตรวจ ${res.errors.filter(e => e.type !== 'unknown_id').length} รายการ</summary><ul>${res.errors.filter(e => e.type !== 'unknown_id').slice(0, 200).map(e => `<li>${thDate(e.date)} · ${esc(empName(e.empId))} · ${esc(e.msg)}</li>`).join('')}</ul></details>` : ''}
+      <div class="bar"><label class="chk"><input type="checkbox" id="scan-overwrite"> เขียนทับวันที่มีอยู่แล้ว (ยกเว้นที่แก้ด้วยมือ)</label><button class="primary" data-act="scan-confirm" ${res.records.length ? '' : 'disabled'}>ยืนยันนำเข้า</button><button data-act="scan-cancel">ยกเลิก</button></div>`;
+  }
+  async function confirmScan() {
+    const over = $('#scan-overwrite').checked;
+    const recs = scanState.res.records.filter(r => {
+      if (!r.duplicateOfExisting) return true;
+      if (!over) return false;
+      const ex = db().attendance.find(a => a.id === r.id);
+      return ex && ex.source !== 'manual' && !ex.resolved;
+    }).map(r => { const o = Object.assign({}, r); delete o.duplicateOfExisting; o.importedFrom = scanState.file.name; return o; });
+    const lockedMonths = [...new Set(recs.map(r => r.date.slice(0, 7)))].filter(ym => !periodOpen(ym, 'W2'));
+    if (lockedMonths.length && !await confirmBox('งวดอนุมัติแล้ว', `เดือน ${lockedMonths.join(', ')} อนุมัติแล้ว ข้อมูลใหม่จะไม่เปลี่ยนสลิปที่อนุมัติ (ต้องทำรายการปรับปรุง) ดำเนินการต่อ?`)) return;
+    await Store.put('attendance', recs, `นำเข้าลงเวลา ${recs.length} วัน-คน จาก ${scanState.file.name}`);
+    if (isGAS && scanState.file.size < 5e6 && !/\.xlsx?$/i.test(scanState.file.name)) gas('apiArchive', scanState.file.name, await scanState.file.text()).catch(() => { });
+    toast(`นำเข้า ${recs.length} รายการ`); scanState = null; rerender();
+  }
+  async function editAttendance(id) {
+    const a = id ? db().attendance.find(x => x.id === id) : null;
+    const fields = [
+      ...(a ? [] : [{ k: 'empId', label: 'พนักงาน', type: 'select', opts: empOptions() }, { k: 'date', label: 'วันที่', type: 'date', req: true }]),
+      { k: 'in', label: 'เวลาเข้า', type: 'time' }, { k: 'out', label: 'เวลาออก', type: 'time' },
+      { k: 'lateMin', label: 'สาย (นาที)', type: 'number' }, { k: 'otApproved', label: 'OT อนุมัติ (ชม.)', type: 'number' },
+      { k: 'dayFraction', label: 'นับเป็นวันทำงาน (รายวัน)', type: 'select', opts: [['1', 'เต็มวัน'], ['0.5', 'ครึ่งวัน'], ['0', 'ไม่นับ']] },
+      { k: 'resolved', label: 'ตรวจแล้ว', type: 'check', text: 'แก้ไข/ยืนยันข้อผิดพลาดแล้ว' },
+      { k: 'editReason', label: 'เหตุผลการแก้ไข', req: true, full: true }
+    ];
+    const r = await modal(a ? `แก้ลงเวลา ${empName(a.empId)} ${thDate(a.date)}` : 'ลงเวลาเอง', formHTML(fields, a ? Object.assign({ dayFraction: String(a.dayFraction ?? 1) }, a, { editReason: '' }) : { dayFraction: '1', date: today() }), [['cancel', 'ยกเลิก'], ['ok', 'บันทึก', 'primary']]);
+    if (r.value !== 'ok') return;
+    const f = readForm(r.form, fields);
+    if (!f.editReason) return toast('กรอกเหตุผลการแก้ไข', true);
+    const rec = Object.assign({}, a || { id: `${f.empId}|${f.date}`, empId: f.empId, date: f.date, source: 'manual', flags: [], punches: [] }, {
+      in: f.in, out: f.out, lateMin: Number(f.lateMin) || 0, otApproved: f.otApproved === '' ? null : Number(f.otApproved), dayFraction: Number(f.dayFraction), resolved: f.resolved
+    });
+    if (!a && db().attendance.some(x => x.id === rec.id)) return toast('มีข้อมูลวันนี้อยู่แล้ว ใช้ปุ่มแก้ไข', true);
+    rec.edits = (rec.edits || []).concat([{ at: new Date().toISOString(), by: Store.me.email, reason: f.editReason }]);
+    await Store.put('attendance', rec, `${a ? 'แก้' : 'เพิ่ม'}ลงเวลา ${rec.id}: ${f.editReason}`);
+    toast('บันทึกแล้ว'); rerender();
+  }
+
+  /* ----- ลาและวันหยุด ----- */
+  R.leave = () => {
+    const [y, m] = ui.ym.split('-').map(Number);
+    const dim = C.daysInMonth(y, m);
+    const first = new Date(y, m - 1, 1).getDay();
+    const hol = new Map(db().holidays.map(h => [h.date, h]));
+    const lv = db().leaves.filter(l => l.date.startsWith(ui.ym));
+    const cells = [];
+    for (let i = 0; i < first; i++) cells.push('<div class="cal-e"></div>');
+    for (let d = 1; d <= dim; d++) {
+      const ds = C.ymd(y, m, d), h = hol.get(ds), sun = C.dow(ds) === 0, n = lv.filter(l => l.date === ds && l.status !== 'rejected').length;
+      cells.push(`<button class="cal ${sun ? 'sun' : ''} ${h ? 'hol' : ''}" data-act="${can('holiday') && !sun ? 'hol-edit' : ''}" data-date="${ds}"><b>${d}</b>${h ? `<small>${esc(h.name)}<br>${h.deductMonthly ? 'หักรายเดือน' : ''}${h.deductMonthly && h.deductDaily ? ' · ' : ''}${h.deductDaily ? 'หักรายวัน' : (h.deductMonthly ? '' : 'ไม่หัก')}</small>` : sun ? '<small>วันหยุดร้าน</small>' : ''}${n ? `<i>ลา ${n}</i>` : ''}</button>`);
+    }
+    const yr = ui.ym.slice(0, 4);
+    return monthBar() + `<div class="two"><section class="panel"><h2>ปฏิทินร้าน</h2><p class="muted">กดวันที่เพื่อตั้งวันหยุดร้าน/ประเพณี และเลือก "หัก/ไม่หัก" แยกรายวัน/รายเดือน (อาทิตย์เป็นวันหยุดร้านอยู่แล้ว)</p>
+      <div class="calgrid">${['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map(d => `<div class="cal-h">${d}</div>`).join('')}${cells.join('')}</div>
+      <h3>วันหยุดปี ${+yr + 543}</h3><ul class="list">${db().holidays.filter(h => h.date.startsWith(yr)).sort((a, b) => a.date.localeCompare(b.date)).map(h => `<li>${thDate(h.date)} · ${esc(h.name)} <span class="tag">${esc(h.kind)}</span> <small class="muted">รายวัน: ${h.deductDaily ? 'หัก' : 'ไม่หัก (จ่าย)'} · รายเดือน: ${h.deductMonthly ? 'หัก' : 'ไม่หัก'} · ${esc(h.reason || '')} · ${esc(h.updatedBy || '')}</small></li>`).join('') || '<li>—</li>'}</ul></section>
+      <section class="panel"><h2>ใบลา ${esc(thMonth(ui.ym))}</h2>${can('leave') ? '<button class="primary" data-act="leave-add">+ บันทึกการลา</button>' : ''}
+      <div class="scroll"><table class="stack"><thead><tr><th>วันที่</th><th>พนักงาน</th><th>ประเภท</th><th class="r">วัน</th><th>หมายเหตุ</th><th>สถานะ</th><th></th></tr></thead><tbody>
+      ${lv.sort((a, b) => a.date.localeCompare(b.date)).map(l => `<tr><td>${thDate(l.date)}</td><td>${esc(empName(l.empId))}</td><td>${esc(l.type)}</td><td class="r">${num(l.days)}</td><td>${esc(l.note)}${l.attachment ? ` <a href="${esc(l.attachment)}" target="_blank" rel="noopener">เอกสาร</a>` : ''}</td>
+        <td><span class="tag ${l.status === 'approved' ? 'ok' : l.status === 'rejected' ? 'bad' : ''}">${{ approved: 'อนุมัติ', pending: 'รออนุมัติ', rejected: 'ไม่อนุมัติ' }[l.status]}</span></td>
+        <td>${l.status === 'pending' && can('leave_approve') ? `<button data-act="leave-ok" data-id="${esc(l.id)}">อนุมัติ</button><button data-act="leave-no" data-id="${esc(l.id)}">ไม่อนุมัติ</button>` : ''}${can('leave') && periodOpen(l.date.slice(0, 7), 'W2') ? `<button data-act="leave-del" data-id="${esc(l.id)}">ลบ</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7">ไม่มีใบลา</td></tr>'}
+      </tbody></table></div></section></div>`;
+  };
+  async function editHoliday(date) {
+    const old = db().holidays.find(h => h.date === date);
+    const fields = [{ k: 'name', label: 'ชื่อวันหยุด', req: true }, { k: 'kind', label: 'ประเภท', type: 'select', opts: ['วันหยุดร้าน', 'วันหยุดตามประเพณี', 'วันหยุดพิเศษ'] },
+      { k: 'deductDaily', label: 'พนักงานรายวัน', type: 'check', text: 'หัก (ไม่จ่ายค่าแรงวันนี้)' }, { k: 'deductMonthly', label: 'พนักงานรายเดือน', type: 'check', text: 'หักเงินเดือนวันนี้' },
+      { k: 'reason', label: 'เหตุผล / อ้างอิงอนุมัติ', req: true, full: true }];
+    const r = await modal(`วันหยุด ${thDate(date)}`, formHTML(fields, old || { kind: 'วันหยุดร้าน', deductDaily: true, deductMonthly: false }), old ? [['cancel', 'ยกเลิก'], ['del', 'ลบวันหยุด'], ['ok', 'บันทึก', 'primary']] : [['cancel', 'ยกเลิก'], ['ok', 'บันทึก', 'primary']]);
+    if (r.value === 'del') { await Store.remove('holidays', old.id, `ลบวันหยุด ${date}`); return rerender(); }
+    if (r.value !== 'ok') return;
+    const f = readForm(r.form, fields);
+    if (!f.name || !f.reason) return toast('กรอกชื่อและเหตุผล', true);
+    if (!periodOpen(date.slice(0, 7), Number(date.slice(8)) <= settingsNow().w1.cutoffDay ? 'W1' : 'W2')) toast('งวดนี้อนุมัติแล้ว — ไม่กระทบสลิปที่อนุมัติ', true);
+    await Store.put('holidays', Object.assign({ id: 'H' + date, date }, old || {}, f), `ตั้งวันหยุด ${date} ${f.name} (รายวัน ${f.deductDaily ? 'หัก' : 'ไม่หัก'}, รายเดือน ${f.deductMonthly ? 'หัก' : 'ไม่หัก'})`);
+    rerender();
+  }
+  async function addLeave() {
+    const s = settingsNow();
+    const fields = [{ k: 'empId', label: 'พนักงาน', type: 'select', opts: empOptions() }, { k: 'type', label: 'ประเภทการลา', type: 'select', opts: s.leaveTypes.map(t => t.name) },
+      { k: 'from', label: 'ตั้งแต่วันที่', type: 'date', req: true }, { k: 'to', label: 'ถึงวันที่', type: 'date', hint: 'เว้นว่าง = วันเดียว (ข้ามวันอาทิตย์และวันหยุดอัตโนมัติ)' },
+      { k: 'days', label: 'จำนวนวันต่อวัน', type: 'select', opts: [['1', 'เต็มวัน'], ['0.5', 'ครึ่งวัน']] },
+      { k: 'status', label: 'สถานะ', type: 'select', opts: can('leave_approve') ? [['approved', 'อนุมัติ'], ['pending', 'รออนุมัติ']] : [['pending', 'รออนุมัติ']] },
+      { k: 'attachment', label: 'ลิงก์เอกสารแนบ (ถ้ามี)' }, { k: 'note', label: 'หมายเหตุ', full: true }];
+    const r = await modal('บันทึกการลา', formHTML(fields, { from: today(), days: '1' }), [['cancel', 'ยกเลิก'], ['ok', 'บันทึก', 'primary']]);
+    if (r.value !== 'ok') return;
+    const f = readForm(r.form, fields);
+    if (!f.from) return;
+    const hol = new Set(db().holidays.map(h => h.date));
+    const recs = [];
+    let d = new Date(f.from), end = new Date(f.to || f.from);
+    while (d <= end && recs.length < 60) {
+      const ds = C.ymd(d.getFullYear(), d.getMonth() + 1, d.getDate());
+      if (C.dow(ds) !== 0 && !hol.has(ds)) {
+        if (db().leaves.some(l => l.empId === f.empId && l.date === ds && l.status !== 'rejected')) { toast(`มีใบลาวันที่ ${thDate(ds)} อยู่แล้ว — ข้าม`, true); }
+        else recs.push({ id: uid(), empId: f.empId, date: ds, type: f.type, days: Number(f.days), status: f.status, note: f.note, attachment: f.attachment, approvedBy: f.status === 'approved' ? Store.me.email : '' });
+      }
+      d.setDate(d.getDate() + 1);
+    }
+    if (!recs.length) return toast('ไม่มีวันที่ต้องบันทึก (อาทิตย์/วันหยุด/ซ้ำ)', true);
+    await Store.put('leaves', recs, `บันทึกลา ${f.empId} ${f.type} ${recs.length} วัน`);
+    toast(`บันทึก ${recs.length} วัน`); rerender();
+  }
+
+  /* ----- เงินเดือน W1/W2 ----- */
+  R.payroll = () => {
+    const P = ui.period, p = P.toLowerCase();
+    const st = pStatus(ui.ym, P);
+    const view = periodRows(ui.ym, P);
+    const rec = periodRec(ui.ym, P);
+    const items = db().items.filter(i => `${i.year}-${pad(i.month)}` === ui.ym && (i.period || 'W2') === P);
+    const tot = k => view.rows.reduce((s, r) => s + r[p][k], 0);
+    const w1Open = periodOpen(ui.ym, 'W1');
+    return monthBar(`<div class="seg">${['W1', 'W2'].map(x => `<button data-act="period" data-p="${x}" class="${x === P ? 'on' : ''}">${x === 'W1' ? 'W1 วันที่ 1–15' : 'W2 วันที่ 16–สิ้นเดือน'}</button>`).join('')}</div>`) +
+      `<section class="status s-${st}"><div><b>${P} · ${STATUS[st]}</b> · วันจ่าย ${thDate(view.paydays[P])}${rec && rec.approvedBy ? ` · อนุมัติโดย ${esc(rec.approvedBy)} ${new Date(rec.approvedAt).toLocaleString('th-TH')}` : ''}${rec && rec.lockedBy ? ` · ล็อกโดย ${esc(rec.lockedBy)}` : ''}</div>
+      <div>${st === 'draft' && can('approve') ? `<button class="primary" data-act="p-approve" ${P === 'W2' && w1Open ? 'disabled title="อนุมัติ W1 ก่อน"' : ''}>อนุมัติงวด (บันทึก snapshot)</button>` : ''}
+      ${st === 'approved' && (can('approve') || can('*')) ? `<button class="primary" data-act="p-lock">ล็อก / จ่ายแล้ว</button>` : ''}
+      ${st !== 'draft' && can('*') ? `<button data-act="p-reopen">เปิดงวดใหม่ (Admin)</button>` : ''}
+      <button data-act="p-export">ส่งออก CSV</button></div></section>
+      ${view.diffs.length ? `<div class="note bad">ข้อมูลเปลี่ยนหลังอนุมัติ ${view.diffs.length} คน (เช่น ${view.diffs.slice(0, 3).map(d => `${esc(empName(d.empId))}: ${money(d.snap)} → ${money(d.live)}`).join(', ')}) สลิปที่อนุมัติไม่เปลี่ยน ${can('items') ? '<button data-act="p-adjust">สร้างรายการปรับปรุงในงวดถัดไป</button>' : ''}</div>` : ''}
+      <div class="stats"><div class="stat"><span>เงินได้รวม</span><b>${money(tot('gross'))}</b></div><div class="stat"><span>รายการหักรวม</span><b>${money(tot('deduct'))}</b></div><div class="stat"><span>สุทธิรวม</span><b>${money(tot('net'))}</b></div><div class="stat"><span>มีข้อเตือน</span><b>${view.rows.filter(r => r.warnings.length).length}</b><small>คน</small></div></div>
+      <div class="scroll"><table class="stack"><thead><tr><th>พนักงาน</th><th>ประเภท</th><th class="r">วันที่ได้รับค่าจ้าง</th><th class="r">เงินได้</th><th class="r">รายการหัก</th><th class="r">สุทธิ</th><th>ข้อเตือน</th><th></th></tr></thead><tbody>
+      ${view.rows.map(r => `<tr class="${r.warnings.length ? 'warn' : ''}"><td>${esc(r.empId)} ${esc(r.name)}</td><td>${TYPE[r.type]}</td><td class="r">${P === 'W1' || r.type === 'daily' ? num(r[p].paidDays) : num(r.days.dim - (r.days.leaveDeduct || 0) - (r.days.sundayDeduct || 0) - (r.days.holidayDeduct || 0))}</td>
+        <td class="r">${money(r[p].gross)}</td><td class="r">${money(r[p].deduct)}</td><td class="r"><b>${money(r[p].net)}</b></td>
+        <td class="small">${r.warnings.map(esc).join('<br>')}</td><td><button data-act="p-detail" data-id="${esc(r.empId)}">รายละเอียด</button></td></tr>`).join('')}
+      </tbody></table></div>
+      <h2>รายการเงินได้/หักที่กรอก งวด ${P}</h2>${can('items') && st === 'draft' ? `<button class="primary" data-act="item-add">+ เพิ่มรายการ</button>` : st !== 'draft' ? '<p class="muted">งวดนี้ปิดแล้ว เพิ่มรายการไม่ได้ ให้ทำรายการปรับปรุงในงวดที่เปิดอยู่</p>' : ''}
+      <div class="scroll"><table class="stack"><thead><tr><th>พนักงาน</th><th>รายการ</th><th class="r">จำนวน</th><th>หมายเหตุ / หลักฐาน</th><th>ผู้กรอก</th><th>สถานะ</th><th></th></tr></thead><tbody>
+      ${items.map(i => `<tr><td>${esc(empName(i.empId))}</td><td>${esc(C.itemName(i.code))}</td><td class="r">${i.code === 'ot_hours' ? num(i.amount) + ' ชม.' : money(i.amount)}</td><td>${esc(i.note)} ${i.evidence ? `<a href="${esc(i.evidence)}" target="_blank" rel="noopener">หลักฐาน</a>` : ''}</td><td class="small">${esc(i.createdBy)}</td>
+        <td><span class="tag ${i.status === 'approved' ? 'ok' : ''}">${i.status === 'approved' ? 'อนุมัติ · ' + esc(i.approvedBy || '') : 'รออนุมัติ'}</span></td>
+        <td>${st === 'draft' ? `${i.status !== 'approved' && can('item_approve') ? `<button data-act="item-ok" data-id="${esc(i.id)}">อนุมัติ</button>` : ''}${can('items') ? `<button data-act="item-edit" data-id="${esc(i.id)}">แก้</button><button data-act="item-del" data-id="${esc(i.id)}">ลบ</button>` : ''}` : ''}</td></tr>`).join('') || '<tr><td colspan="7">ยังไม่มีรายการ</td></tr>'}
+      </tbody></table></div>`;
+  };
+  function payrollDetail(empId) {
+    const P = ui.period, p = P.toLowerCase();
+    const r = periodRows(ui.ym, P).rows.find(x => x.empId === empId);
+    const line = l => `<tr><td>${esc(l.name)}</td><td class="r">${money(l.amount)}</td></tr>`;
+    modal(`${r.empId} ${r.name} · ${P} ${thMonth(ui.ym)}`, `<p class="muted">${TYPE[r.type]} · อัตรารายวัน ${money(r.rate)} · ลา ${num(r.days.leaveTotal)} วัน · สาย ${r.days.lateCount} ครั้ง (${r.days.lateMin} นาที) · OT ${num(r.days.otHours)} ชม.${r.days.absent ? ` · ไม่มีสแกน/ใบลา ${r.days.absent} วัน` : ''}</p>
+      <div class="two"><table><tr><th>เงินได้</th><th class="r">บาท</th></tr>${r[p].earnings.map(line).join('')}<tr class="tot"><td>รวม</td><td class="r">${money(r[p].gross)}</td></tr></table>
+      <table><tr><th>รายการหัก</th><th class="r">บาท</th></tr>${r[p].deductions.map(line).join('') || '<tr><td>—</td><td></td></tr>'}<tr class="tot"><td>รวม</td><td class="r">${money(r[p].deduct)}</td></tr></table></div>
+      <p class="net">สุทธิ ${money(r[p].net)} บาท</p>${r.warnings.length ? `<ul class="warnlist">${r.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}`);
+  }
+  async function editItem(id) {
+    const old = id ? db().items.find(i => i.id === id) : null;
+    const codes = [...C.ITEM_CODES.earning.map(c => [c.code, 'เงินได้: ' + c.name]), ...C.ITEM_CODES.deduction.map(c => [c.code, 'หัก: ' + c.name])];
+    const fields = [{ k: 'empId', label: 'พนักงาน', type: 'select', opts: empOptions() }, { k: 'code', label: 'รายการ', type: 'select', opts: codes },
+      { k: 'amount', label: 'จำนวนเงิน (หรือชั่วโมงสำหรับ OT ชั่วโมง)', type: 'number', req: true }, { k: 'period', label: 'งวด', type: 'select', opts: [['W1', 'W1 (จ่ายวันที่ 15)'], ['W2', 'W2 (สิ้นเดือน)']] },
+      { k: 'date', label: 'วันที่รายการ', type: 'date' }, { k: 'evidence', label: 'ลิงก์หลักฐาน', hint: 'จำเป็นสำหรับค่าความเสียหาย' }, { k: 'note', label: 'หมายเหตุ', full: true }];
+    const r = await modal(old ? 'แก้ไขรายการ' : 'เพิ่มรายการเงินได้/หัก', formHTML(fields, old || { period: ui.period, date: today() }), [['cancel', 'ยกเลิก'], ['ok', 'บันทึก', 'primary']]);
+    if (r.value !== 'ok') return;
+    const f = readForm(r.form, fields);
+    if (f.amount === '' || isNaN(f.amount)) return toast('กรอกจำนวน', true);
+    if (!periodOpen(ui.ym, f.period)) return toast(`งวด ${f.period} ปิดแล้ว`, true);
+    const [y, m] = ui.ym.split('-').map(Number);
+    const rec = Object.assign({}, old || { id: uid(), createdBy: Store.me.email, createdAt: new Date().toISOString() }, f, { year: y, month: m, status: 'pending', approvedBy: '' });
+    await Store.put('items', rec, `${old ? 'แก้' : 'เพิ่ม'}รายการ ${C.itemName(f.code)} ${f.amount} ของ ${f.empId} (${ui.ym} ${f.period})`);
+    toast('บันทึกแล้ว — รออนุมัติ'); rerender();
+  }
+  async function approvePeriod() {
+    const P = ui.period, live = computeMonth(ui.ym);
+    const warn = live.rows.filter(r => r.warnings.length).length;
+    if (!await confirmBox(`อนุมัติงวด ${P} ${thMonth(ui.ym)}`, `บันทึกยอด ${live.rows.length} คน รวมสุทธิ ${money(live.rows.reduce((s, r) => s + r[P.toLowerCase()].net, 0))} บาท วันจ่าย ${thDate(live.paydays[P])}${warn ? ` — มีข้อเตือน ${warn} คน` : ''} หลังอนุมัติจะแก้ยอดไม่ได้`, 'อนุมัติ')) return;
+    const rows = JSON.parse(JSON.stringify(live.rows));
+    await Store.put('periods', Object.assign({}, periodRec(ui.ym, P) || { id: `${ui.ym}-${P}`, ym: ui.ym, period: P }, { status: 'approved', approvedBy: Store.me.email, approvedAt: new Date().toISOString(), snapshot: { rows, paydays: live.paydays, settingsId: live.settingsId, computedAt: new Date().toISOString() } }), `อนุมัติงวด ${ui.ym} ${P}`);
+    toast('อนุมัติแล้ว'); rerender();
+  }
+  async function lockPeriod() {
+    if (!await confirmBox('ล็อกงวด', 'ยืนยันว่าจ่ายเงินงวดนี้แล้ว และล็อกไม่ให้แก้ไข')) return;
+    const rec = Object.assign({}, periodRec(ui.ym, ui.period), { status: 'locked', lockedBy: Store.me.email, lockedAt: new Date().toISOString() });
+    await Store.put('periods', rec, `ล็อกงวด ${ui.ym} ${ui.period}`); rerender();
+  }
+  async function reopenPeriod() {
+    const r = await modal('เปิดงวดใหม่', `<p>สลิปที่ออกไปแล้วจะถูกคำนวณใหม่ ควรใช้รายการปรับปรุงแทน ถ้าจำเป็นต้องเปิด ให้ระบุเหตุผล</p><input id="reopen-why" placeholder="เหตุผล" required>`, [['cancel', 'ยกเลิก'], ['ok', 'เปิดงวด', 'primary']]);
+    if (r.value !== 'ok') return;
+    const why = r.form.querySelector('#reopen-why').value.trim(); if (!why) return toast('ต้องระบุเหตุผล', true);
+    if (ui.period === 'W1' && !periodOpen(ui.ym, 'W2')) return toast('ต้องเปิด W2 ก่อน', true);
+    const old = periodRec(ui.ym, ui.period);
+    const rec = Object.assign({}, old, { status: 'draft', history: (old.history || []).concat([{ at: new Date().toISOString(), by: Store.me.email, why, prevSnapshot: old.snapshot }]), snapshot: null });
+    await Store.put('periods', rec, `เปิดงวด ${ui.ym} ${ui.period} ใหม่: ${why}`); rerender();
+  }
+  async function adjustNext() {
+    const P = ui.period, view = periodRows(ui.ym, P);
+    let tgtYm = ui.ym, tgtP = 'W2';
+    if (!(P === 'W1' && periodOpen(ui.ym, 'W2'))) { tgtYm = addMonth(ui.ym, 1); }
+    if (P === 'W1' && periodOpen(ui.ym, 'W2')) return toast('ส่วนต่าง W1 จะถูกปรับใน W2 เดือนนี้อัตโนมัติ (W2 = ทั้งเดือน − ที่จ่ายแล้ว)');
+    if (!periodOpen(tgtYm, tgtP)) return toast('งวดถัดไปปิดแล้ว', true);
+    const [y, m] = tgtYm.split('-').map(Number);
+    const recs = view.diffs.map(d => { const diff = Math.round((d.live - d.snap) * 100) / 100; return { id: uid(), empId: d.empId, year: y, month: m, period: tgtP, code: diff >= 0 ? 'other_income' : 'other', amount: Math.abs(diff), note: `ปรับปรุงงวด ${ui.ym} ${P}`, status: 'pending', createdBy: Store.me.email, createdAt: new Date().toISOString() }; }).filter(x => x.amount);
+    await Store.put('items', recs, `สร้างรายการปรับปรุง ${recs.length} รายการ จากงวด ${ui.ym} ${P}`);
+    toast(`สร้างรายการปรับปรุง ${recs.length} รายการใน ${tgtYm} W2 (รออนุมัติ)`); rerender();
+  }
+  function exportPeriod() {
+    const P = ui.period, p = P.toLowerCase(), view = periodRows(ui.ym, P);
+    const codes = [...new Set(view.rows.flatMap(r => [...r[p].earnings, ...r[p].deductions].map(l => l.code)))];
+    const nameOf = c => { for (const r of view.rows) for (const l of [...r[p].earnings, ...r[p].deductions]) if (l.code === c) return l.name.replace(/ \(.*/, '').replace(/ \d.*$/, ''); return c; };
+    const H = ['งวด', 'รหัสพนักงาน', 'ชื่อ', 'ประเภท', ...codes.map(nameOf), 'เงินได้รวม', 'หักรวม', 'สุทธิ', 'วันจ่าย', 'สถานะ'];
+    const rows = view.rows.map(r => { const all = [...r[p].earnings, ...r[p].deductions]; return [`${ui.ym} ${P}`, r.empId, r.name, TYPE[r.type], ...codes.map(c => all.filter(l => l.code === c).reduce((s, l) => s + l.amount, 0) || ''), r[p].gross, r[p].deduct, r[p].net, view.paydays[P], STATUS[pStatus(ui.ym, P)]]; });
+    exportBox(`payroll-${ui.ym}-${P}.csv`, C.toCSV([H, ...rows]));
+  }
+
+  /* ----- สลิป ----- */
+  function slipHTML(r, P, ym, paydays) {
+    const p = P.toLowerCase(), [y, m] = ym.split('-').map(Number), s = C.settingsFor(db().settings, ym + '-01');
+    const e = empById(r.empId) || {};
+    const range = P === 'W1' ? `1–${s.w1.cutoffDay}` : `${s.w1.cutoffDay + 1}–${C.daysInMonth(y, m)}`;
+    const yearLeaves = db().leaves.filter(l => l.empId === r.empId && l.status === 'approved' && l.date.startsWith(String(y)) && l.date <= `${ym}-31`);
+    const lv = t => yearLeaves.filter(l => l.type === t).reduce((a, l) => a + Number(l.days), 0);
+    let ytd = 0;
+    for (let k = 1; k <= m; k++) { const ymk = `${y}-${pad(k)}`; for (const PP of ['W1', 'W2']) { if (k === m && PP === 'W2' && P === 'W1') continue; const rec = periodRec(ymk, PP); const row = rec && rec.snapshot ? rec.snapshot.rows.find(x => x.empId === r.empId) : (ymk === ym ? r : null); if (row) ytd += row[PP.toLowerCase()].net; } }
+    const max = Math.max(r[p].earnings.length, r[p].deductions.length);
+    const lines = Array.from({ length: max }, (_, i) => { const a = r[p].earnings[i], b = r[p].deductions[i]; return `<tr><td>${a ? esc(a.name) : ''}</td><td class="r">${a ? money(a.amount) : ''}</td><td>${b ? esc(b.name) : ''}</td><td class="r">${b ? money(b.amount) : ''}</td></tr>`; }).join('');
+    return `<article class="slip"><header><div><b>Cockpit M.S. Tire</b><br><small>สลิปเงินเดือน / ใบจ่ายเงินเดือน · เอกสารลับเฉพาะ</small></div><div class="r"><b>งวด ${P} ${esc(thMonth(ym))}</b><br><small>วันที่ ${range} · จ่ายวันที่ ${thDate(paydays[P])}</small></div></header>
+      <p>รหัส <b>${esc(r.empId)}</b> · ${esc(r.name)} · ${TYPE[r.type]} · ${esc(e.dept || '')}</p>
+      <table><thead><tr><th>รายได้</th><th class="r">บาท</th><th>รายการหัก</th><th class="r">บาท</th></tr></thead><tbody>${lines}
+      <tr class="tot"><td>รวมรับ</td><td class="r">${money(r[p].gross)}</td><td>รวมหัก</td><td class="r">${money(r[p].deduct)}</td></tr></tbody></table>
+      <p class="net">ยอดรับสุทธิ ${money(r[p].net)} บาท</p>
+      <p class="small">การมาทำงานเดือนนี้: ลา ${num(r.days.leaveTotal)} วัน${Object.entries(r.days.leaveDays || {}).map(([k, v]) => ` (${esc(k)} ${num(v)})`).join('')} · สาย ${r.days.lateCount} ครั้ง · OT ${num(r.days.otHours)} ชม.<br>
+      ลาสะสมปี ${y + 543}: ${s.leaveTypes.map(t => `${esc(t.name)} ${num(lv(t.name))}`).join(' · ')} · รายได้สุทธิสะสมทั้งปี ${money(ytd)} บาท</p>
+      <footer><span>ลงชื่อผู้อนุมัติ ....................................</span><span>ลงชื่อพนักงาน ....................................</span></footer></article>`;
+  }
+  R.slips = () => {
+    const own = !can('slips');
+    const P = ui.slipPeriod;
+    const view = periodRows(ui.ym, P);
+    let rows = view.rows;
+    if (own) rows = view.snapshot ? rows.filter(r => r.empId === Store.me.empId) : [];
+    else if (ui.slipEmp) rows = rows.filter(r => r.empId === ui.slipEmp);
+    if (rows.length && !own) Store.log('ดูสลิป', `${ui.ym} ${P} ${ui.slipEmp || 'ทุกคน'}`);
+    return monthBar(`<div class="seg">${['W1', 'W2'].map(x => `<button data-act="slip-p" data-p="${x}" class="${x === P ? 'on' : ''}">${x}</button>`).join('')}</div>
+      ${own ? '' : `<select id="slip-emp">${empOptions(true).map(([v, l]) => `<option value="${esc(v)}" ${v === ui.slipEmp ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`}
+      <button data-act="print">พิมพ์ / บันทึก PDF</button><button data-act="slip-csv">ส่งออก CSV</button>`) +
+      (!view.snapshot ? `<p class="note">งวดนี้ยังไม่อนุมัติ — สลิปเป็นตัวอย่าง (preview)${own ? ' พนักงานจะเห็นสลิปหลังอนุมัติ' : ''}</p>` : '') +
+      `<div class="slips">${rows.map(r => slipHTML(r, P, ui.ym, view.paydays)).join('') || '<p>ไม่มีสลิป</p>'}</div>`;
+  };
+  AFTER.slips = () => { const s = $('#slip-emp'); if (s) s.addEventListener('change', e => { ui.slipEmp = e.target.value; rerender(); }); };
+
+  /* ----- รายงาน ----- */
+  const REPORTS = { register: 'Payroll register', deductions: 'รายงานรายการหัก', cost: 'สรุปค่าใช้จ่าย', annual: 'สรุปรายปีรายคน', leave: 'สรุปการลา' };
+  function reportData(kind) {
+    const w1 = periodRows(ui.ym, 'W1'), w2 = periodRows(ui.ym, 'W2');
+    const pick = (rows, id) => rows.find(r => r.empId === id);
+    const ids = [...new Set([...w1.rows, ...w2.rows].map(r => r.empId))];
+    if (kind === 'register') {
+      const H = ['รหัส', 'ชื่อ', 'ประเภท', 'W1 สุทธิ', 'W2 เงินได้', 'W2 หัก', 'W2 สุทธิ', 'สุทธิทั้งเดือน', 'ประกันสังคม'];
+      return [H, ...ids.map(id => { const a = pick(w1.rows, id), b = pick(w2.rows, id) || a; return [id, (a || b).name, TYPE[(a || b).type], a ? a.w1.net : 0, b.w2.gross, b.w2.deduct, b.w2.net, (a ? a.w1.net : 0) + b.w2.net, b.sso]; })];
+    }
+    if (kind === 'deductions') {
+      const all = ids.map(id => { const a = pick(w1.rows, id), b = pick(w2.rows, id); return { id, name: (a || b).name, d: [...(a ? a.w1.deductions : []), ...(b ? b.w2.deductions : [])].filter(x => x.code !== 'paid_w1') }; });
+      const codes = [...new Set(all.flatMap(x => x.d.map(l => l.code)))];
+      const label = c => C.itemName(c) !== c ? C.itemName(c) : ({ sso: 'ประกันสังคม', welfare: 'กองทุนสงเคราะห์', leave: 'หักลา', sunday: 'หักวันอาทิตย์', holiday: 'หักวันหยุดร้าน', absent: 'ขาดงาน', late_auto: 'มาสาย (อัตโนมัติ)', not_employed: 'นอกช่วงจ้าง' }[c] || c);
+      return [['รหัส', 'ชื่อ', ...codes.map(label), 'รวม'], ...all.map(x => [x.id, x.name, ...codes.map(c => x.d.filter(l => l.code === c).reduce((s, l) => s + l.amount, 0) || ''), x.d.reduce((s, l) => s + l.amount, 0)])];
+    }
+    if (kind === 'cost') {
+      const reduce = new Set(['leave', 'sunday', 'holiday', 'absent', 'not_employed', 'paid_w1']);
+      let wages = 0, ot = 0, extra = 0, sso = 0, welfare = 0, other = 0, net = 0;
+      for (const id of ids) {
+        const a = pick(w1.rows, id), b = pick(w2.rows, id);
+        for (const [row, p] of [[a, 'w1'], [b, 'w2']]) {
+          if (!row) continue;
+          for (const l of row[p].earnings) { if (l.code === 'salary_w1') continue; if (l.code === 'ot_hours' || l.code === 'ot') ot += l.amount; else if (['salary', 'other_fixed', 'wage'].includes(l.code)) wages += l.amount; else extra += l.amount; }
+          for (const l of row[p].deductions) { if (reduce.has(l.code)) { if (l.code !== 'paid_w1') wages -= l.amount; } else if (l.code === 'sso') sso += l.amount; else if (l.code === 'welfare') welfare += l.amount; else other += l.amount; }
+          net += row[p].net;
+        }
+      }
+      return [['รายการ', 'บาท'], ['ค่าจ้าง/เงินเดือน (หลังหักวันลา/อาทิตย์)', wages], ['OT', ot], ['คอมมิชชัน/โบนัส/เงินได้อื่น', extra], ['รวมค่าจ้างที่ต้องจ่าย', wages + ot + extra], ['ประกันสังคมส่วนลูกจ้าง (หักจากพนักงาน)', sso], ['ประกันสังคมส่วนนายจ้าง (ประมาณการเท่าส่วนลูกจ้าง — ตรวจอัตราจริง)', sso], ['กองทุนสงเคราะห์ลูกจ้าง (หักจากพนักงาน)', welfare], ['รายการหักอื่น (เบิกล่วงหน้า/น้ำ/ไฟ ฯลฯ)', other], ['จ่ายสุทธิให้พนักงาน (W1 + W2)', net], ['ต้นทุนนายจ้างโดยประมาณ', wages + ot + extra + sso]];
+    }
+    if (kind === 'annual') {
+      const y = ui.ym.slice(0, 4);
+      const months = Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`);
+      const map = {};
+      for (const ym of months) {
+        if (ym > ymNow() && ym > ui.ym) break;
+        for (const P of ['W1', 'W2']) for (const r of periodRows(ym, P).rows) { map[r.empId] = map[r.empId] || { name: r.name, m: {} }; map[r.empId].m[ym] = (map[r.empId].m[ym] || 0) + r[P.toLowerCase()].net; }
+      }
+      return [['รหัส', 'ชื่อ', ...months.map(m => m.slice(5)), 'รวมทั้งปี'], ...Object.entries(map).map(([id, x]) => [id, x.name, ...months.map(m => x.m[m] || ''), Object.values(x.m).reduce((a, b) => a + b, 0)])];
+    }
+    if (kind === 'leave') {
+      const s = settingsNow(); const y = ui.ym.slice(0, 4);
+      return [['รหัส', 'ชื่อ', ...s.leaveTypes.map(t => `${t.name} (เดือนนี้)`), ...s.leaveTypes.map(t => `${t.name} (ทั้งปี)`)], ...db().employees.filter(e => e.status !== 'สิ้นสุด').map(e => {
+        const L = db().leaves.filter(l => l.empId === e.id && l.status === 'approved');
+        const sumT = (t, pre) => L.filter(l => l.type === t && l.date.startsWith(pre)).reduce((a, l) => a + Number(l.days), 0);
+        return [e.id, C.displayName(e), ...s.leaveTypes.map(t => sumT(t.name, ui.ym) || ''), ...s.leaveTypes.map(t => sumT(t.name, y) || '')];
+      })];
+    }
+  }
+  R.reports = () => {
+    const data = reportData(ui.report);
+    const isNum = v => typeof v === 'number';
+    return monthBar(`<select id="rep-kind">${Object.entries(REPORTS).map(([k, l]) => `<option value="${k}" ${k === ui.report ? 'selected' : ''}>${l}</option>`).join('')}</select><button data-act="rep-csv">ส่งออก CSV</button><button data-act="rep-xlsx">ส่งออก XLSX</button>${isGAS ? '<button data-act="rep-sheet">สร้าง Google Sheet ใน Drive</button>' : ''}`) +
+      `<h2>${REPORTS[ui.report]} · ${esc(thMonth(ui.ym))}</h2><div class="scroll"><table class="${data[0].length > 5 ? '' : 'stack'}"><thead><tr>${data[0].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>
+      ${data.slice(1).map(r => `<tr>${r.map(v => `<td class="${isNum(v) ? 'r' : ''}">${isNum(v) ? money(v) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  };
+  AFTER.reports = () => { $('#rep-kind').addEventListener('change', e => { ui.report = e.target.value; rerender(); }); };
+
+  /* ----- ตั้งค่า ----- */
+  const SET_FIELDS = [
+    { k: 'effectiveFrom', label: 'มีผลตั้งแต่', type: 'date', req: true }, { k: 'note', label: 'หมายเหตุ/อ้างอิงอนุมัติ', full: true },
+    { k: 'dayDivisor', label: 'หารเงินเดือนเป็นรายวันด้วย (วัน)', type: 'number' }, { k: 'hoursPerDay', label: 'ชั่วโมงทำงาน/วัน (คิด OT)', type: 'number' },
+    { k: 'freeSundaysPerMonth', label: 'อาทิตย์ที่ไม่หักต่อเดือน', type: 'number', hint: 'ชีตเดิม: 4 อาทิตย์ หัก 2, 5 อาทิตย์ หัก 3' },
+    { k: 'ot.multiplier', label: 'OT เท่าของค่าจ้างต่อชั่วโมง', type: 'number', hint: 'ชีตเดิมใช้ 1 เท่า — ตรวจกฎหมายแรงงาน' }, { k: 'ot.roundStep', label: 'ปัดเศษ OT ทีละ (บาท)', type: 'number' },
+    { k: 'ot.roundMode', label: 'วิธีปัด OT', type: 'select', opts: [['round', 'ปัดใกล้สุด'], ['floor', 'ปัดลง'], ['ceil', 'ปัดขึ้น'], ['none', 'ไม่ปัด']] },
+    { k: 'ot.minMinutes', label: 'OT ขั้นต่ำ (นาทีหลังเลิกงาน)', type: 'number' }, { k: 'ot.blockMinutes', label: 'นับ OT ทีละ (นาที)', type: 'number' },
+    { k: 'sso.enabled', label: 'ประกันสังคม', type: 'check', text: 'เปิดใช้' }, { k: 'sso.ratePct', label: 'อัตราประกันสังคม (%)', type: 'number', hint: 'ตรวจอัตราจากสำนักงานประกันสังคมก่อนใช้' },
+    { k: 'sso.minBase', label: 'ฐานค่าจ้างขั้นต่ำ', type: 'number' }, { k: 'sso.maxBase', label: 'ฐานค่าจ้างสูงสุด (เพดาน)', type: 'number' },
+    { k: 'sso.includeOtherIncome', label: 'ฐานประกันสังคมรวมรายได้ประจำอื่น', type: 'check', text: 'รวม' },
+    { k: 'sso.prorate', label: 'ฐานตามวันที่ได้รับค่าจ้าง', type: 'check', text: 'หักวันลา/อาทิตย์ออกจากฐาน (ชีตเดิม)' },
+    { k: 'sso.roundMode', label: 'ปัดเศษประกันสังคม', type: 'select', opts: [['none', 'ไม่ปัด'], ['round', 'ปัดใกล้สุด'], ['floor', 'ปัดลง'], ['ceil', 'ปัดขึ้น']] },
+    { k: 'welfare.enabled', label: 'กองทุนสงเคราะห์ลูกจ้าง', type: 'check', text: 'เปิดใช้ (เมื่อยืนยันการบังคับใช้)' }, { k: 'welfare.ratePct', label: 'อัตรากองทุนสงเคราะห์ (%)', type: 'number' },
+    { k: 'w1.cutoffDay', label: 'งวดแรกถึงวันที่', type: 'number' }, { k: 'w1.pct', label: 'จ่ายงวดแรกกี่ % ของค่าจ้างที่เกิดขึ้นจริง', type: 'number', hint: '100 = จ่ายตามวันทำงานจริง 1–15' },
+    { k: 'w1.roundStep', label: 'ปัดเศษงวดแรกทีละ (บาท)', type: 'number' }, { k: 'w1.roundMode', label: 'วิธีปัดงวดแรก', type: 'select', opts: [['floor', 'ปัดลง'], ['round', 'ปัดใกล้สุด'], ['ceil', 'ปัดขึ้น']] },
+    { k: 'late.graceMinutes', label: 'ผ่อนผันสาย (นาที)', type: 'number' }, { k: 'late.perOccurrence', label: 'หักสายต่อครั้ง (บาท)', type: 'number', hint: '0 = กรอกเองเป็นรายการ "มาสาย"' }, { k: 'late.perMinute', label: 'หักสายต่อนาที (บาท)', type: 'number' },
+    { k: 'netRound.step', label: 'ปัดยอดสุทธิทีละ (บาท)', type: 'number' }, { k: 'netRound.mode', label: 'วิธีปัดยอดสุทธิ', type: 'select', opts: [['round', 'ปัดใกล้สุด'], ['floor', 'ปัดลง'], ['none', 'ไม่ปัด']] },
+    { k: 'payday.shiftBackOnSunday', label: 'วันจ่ายตรงอาทิตย์', type: 'check', text: 'เลื่อนก่อน 1 วัน' }, { k: 'payday.shiftBackOnHoliday', label: 'วันจ่ายตรงวันหยุด', type: 'check', text: 'เลื่อนก่อน 1 วัน' },
+    { k: 'absence.deductUnexcusedMonthly', label: 'รายเดือน: วันที่ไม่มีสแกนและไม่มีใบลา', type: 'check', text: 'หักเป็นขาดงาน' },
+    { k: 'sundayWorkCountsForDaily', label: 'รายวัน: มาทำงานวันอาทิตย์', type: 'check', text: 'นับเป็นวันทำงาน' }
+  ];
+  const getP = (o, k) => k.split('.').reduce((a, x) => a == null ? a : a[x], o);
+  const setP = (o, k, v) => { const ks = k.split('.'); let t = o; for (const x of ks.slice(0, -1)) t = t[x] = Object.assign({}, t[x]); t[ks[ks.length - 1]] = v; };
+  R.settings = () => {
+    const vers = db().settings.slice().sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
+    const cur = C.deepMerge(C.DEFAULT_SETTINGS, vers.find(v => v.id === ui.setId) || vers[0]); ui.setId = cur.id;
+    const usedBy = db().periods.filter(p => p.snapshot && p.snapshot.settingsId === cur.id).length;
+    const flat = Object.fromEntries(SET_FIELDS.map(f => [f.k.replace(/\./g, '__'), getP(cur, f.k)]));
+    return `<div class="bar"><label for="set-ver">เวอร์ชันกติกา</label><select id="set-ver">${vers.map(v => `<option value="${esc(v.id)}" ${v.id === cur.id ? 'selected' : ''}>มีผล ${thDate(v.effectiveFrom)} (${esc(v.id)})</option>`).join('')}</select><button data-act="set-new">+ สร้างเวอร์ชันใหม่</button></div>
+      ${usedBy ? `<p class="note">เวอร์ชันนี้ถูกใช้ในงวดที่อนุมัติแล้ว ${usedBy} งวด (ไม่กระทบ snapshot) ควรสร้างเวอร์ชันใหม่ที่มีผลวันถัดไปแทนการแก้</p>` : ''}
+      <p class="note">ค่าเริ่มต้นเลียนแบบสูตรในชีตปี 2026 อัตรากฎหมาย (ประกันสังคม, OT, กองทุนสงเคราะห์) ต้องให้ผู้รับผิดชอบตรวจจากแหล่งทางการก่อนใช้จริง และลาป่วยตามกฎหมายแรงงานโดยทั่วไปได้รับค่าจ้าง — ชีตเดิมหักทุกประเภท</p>
+      <section class="panel" id="set-form">${formHTML(SET_FIELDS.map(f => Object.assign({}, f, { k: f.k.replace(/\./g, '__') })), flat)}
+      <h3>ประเภทการลา</h3><table><tr><th>ประเภท</th><th>รายเดือน: หักเงิน</th><th>รายวัน: จ่ายค่าแรง</th></tr>${cur.leaveTypes.map((t, i) => `<tr><td><input name="lt-name-${i}" value="${esc(t.name)}" aria-label="ชื่อประเภทลา"></td><td><input type="checkbox" name="lt-dm-${i}" ${t.deductMonthly ? 'checked' : ''} aria-label="หักรายเดือน"></td><td><input type="checkbox" name="lt-pd-${i}" ${t.paidDaily ? 'checked' : ''} aria-label="จ่ายรายวัน"></td></tr>`).join('')}
+      <tr><td><input name="lt-name-${cur.leaveTypes.length}" placeholder="เพิ่มประเภทใหม่" aria-label="ประเภทลาใหม่"></td><td><input type="checkbox" name="lt-dm-${cur.leaveTypes.length}" aria-label="หักรายเดือน"></td><td><input type="checkbox" name="lt-pd-${cur.leaveTypes.length}" aria-label="จ่ายรายวัน"></td></tr></table>
+      <h3>กลุ่มเวลา (กะ)</h3><table><tr><th>รหัส</th><th>ชื่อ</th><th>เช็กอินตั้งแต่</th><th>เช็กอินไม่เกิน (หลังนี้ = สาย)</th><th>พัก (นาที)</th><th>เลิกงาน</th></tr>${cur.groups.map((g, i) => `<tr><td>${esc(g.id)}</td><td><input name="g-name-${i}" value="${esc(g.name)}" aria-label="ชื่อกลุ่ม"></td><td><input type="time" name="g-from-${i}" value="${esc(g.checkinFrom)}" aria-label="เช็กอินตั้งแต่"></td><td><input type="time" name="g-to-${i}" value="${esc(g.checkinTo)}" aria-label="เช็กอินไม่เกิน"></td><td><input type="number" name="g-lunch-${i}" value="${esc(g.lunchMin)}" aria-label="พัก"></td><td><input type="time" name="g-end-${i}" value="${esc(g.end)}" aria-label="เลิกงาน"></td></tr>`).join('')}</table>
+      <div class="bar"><button class="primary" data-act="set-save">บันทึกเวอร์ชันนี้</button></div></section>
+      <section class="panel"><h2>ผู้ใช้และบทบาท</h2>${isGAS ? '' : '<p class="muted">โหมดตัวอย่าง: สลับบทบาทได้ที่มุมขวาบน ในโหมด Google Apps Script ระบบอ่านอีเมลผู้ใช้และใช้ตารางนี้</p>'}
+      <table class="stack"><thead><tr><th>อีเมล</th><th>บทบาท</th><th>รหัสพนักงาน (ดูสลิปตนเอง)</th><th></th></tr></thead><tbody>${db().users.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(ROLES[u.role])}</td><td>${esc(u.empId || '')}</td><td><button data-act="user-del" data-id="${esc(u.id)}">ลบ</button></td></tr>`).join('')}</tbody></table>
+      <div class="bar"><input id="u-email" type="email" placeholder="อีเมล Google" aria-label="อีเมล"><select id="u-role" aria-label="บทบาท">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><input id="u-emp" placeholder="รหัสพนักงาน" aria-label="รหัสพนักงาน"><button data-act="user-add">เพิ่มผู้ใช้</button></div></section>
+      <section class="panel"><h2>สำรองข้อมูล</h2><p class="muted">ส่งออกข้อมูลทั้งหมดเป็น JSON เพื่อเก็บสำรอง หรือย้ายระหว่างเครื่อง${isGAS ? ' (ข้อมูลหลักอยู่ใน Google Sheet ใน Drive แล้ว)' : ''}</p>
+      <div class="bar"><button data-act="backup">ส่งออก JSON</button><label class="btn">นำเข้า JSON<input type="file" id="restore" accept=".json" hidden></label>${isGAS ? '' : '<button data-act="reset-demo">ล้างและโหลดข้อมูลตัวอย่างใหม่</button>'}</div></section>`;
+  };
+  AFTER.settings = () => {
+    $('#set-ver').addEventListener('change', e => { ui.setId = e.target.value; rerender(); });
+    $('#restore').addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      let data; try { data = JSON.parse(await f.text()); } catch (er) { return toast('ไฟล์ JSON ไม่ถูกต้อง', true); }
+      if (!await confirmBox('นำเข้าข้อมูลสำรอง', 'ข้อมูลที่มี id ตรงกันจะถูกแทนที่ ดำเนินการต่อ?')) return;
+      for (const c of COLLS) if (Array.isArray(data[c]) && c !== 'audit') await Store.put(c, data[c], `นำเข้าข้อมูลสำรอง ${c}`);
+      toast('นำเข้าแล้ว'); rerender();
+    });
+  };
+  async function saveSettings(asNew) {
+    const root = $('#set-form');
+    const vers = db().settings;
+    const base = vers.find(v => v.id === ui.setId) || C.DEFAULT_SETTINGS;
+    const f = readForm(root, SET_FIELDS.map(x => Object.assign({}, x, { k: x.k.replace(/\./g, '__') })));
+    const rec = JSON.parse(JSON.stringify(C.deepMerge(C.DEFAULT_SETTINGS, base)));
+    for (const x of SET_FIELDS) { const v = f[x.k.replace(/\./g, '__')]; if (v !== '' && v !== undefined) setP(rec, x.k, v); }
+    rec.leaveTypes = [];
+    for (let i = 0; root.querySelector(`[name="lt-name-${i}"]`); i++) { const n = root.querySelector(`[name="lt-name-${i}"]`).value.trim(); if (n) rec.leaveTypes.push({ name: n, deductMonthly: root.querySelector(`[name="lt-dm-${i}"]`).checked, paidDaily: root.querySelector(`[name="lt-pd-${i}"]`).checked }); }
+    rec.groups = rec.groups.map((g, i) => ({ id: g.id, name: root.querySelector(`[name="g-name-${i}"]`).value, checkinFrom: root.querySelector(`[name="g-from-${i}"]`).value, checkinTo: root.querySelector(`[name="g-to-${i}"]`).value, lunchMin: Number(root.querySelector(`[name="g-lunch-${i}"]`).value) || 0, end: root.querySelector(`[name="g-end-${i}"]`).value }));
+    if (asNew) {
+      const r = await modal('สร้างเวอร์ชันกติกาใหม่', `<label for="nv-date">มีผลตั้งแต่</label><input type="date" id="nv-date" value="${C.ymd(...ui.ym.split('-').map(Number), 1)}"><label for="nv-note">เหตุผล/อ้างอิงอนุมัติ</label><input id="nv-note">`, [['cancel', 'ยกเลิก'], ['ok', 'สร้าง', 'primary']]);
+      if (r.value !== 'ok') return;
+      rec.effectiveFrom = r.form.querySelector('#nv-date').value; rec.note = r.form.querySelector('#nv-note').value;
+      rec.id = 'v' + rec.effectiveFrom + '-' + uid().slice(-4);
+      if (vers.some(v => v.effectiveFrom === rec.effectiveFrom)) return toast('มีเวอร์ชันวันที่นี้แล้ว', true);
+    }
+    await Store.put('settings', rec, `${asNew ? 'สร้าง' : 'แก้'}กติกาคำนวณ ${rec.id} มีผล ${rec.effectiveFrom}`);
+    ui.setId = rec.id; toast('บันทึกกติกาแล้ว'); rerender();
+  }
+
+  /* ----- Audit ----- */
+  R.audit = () => `<h2>ประวัติการใช้งาน (ล่าสุด 300 รายการ)</h2><div class="scroll"><table class="stack"><thead><tr><th>เวลา</th><th>ผู้ใช้</th><th>การกระทำ</th><th>ข้อมูล</th><th>รายการ</th></tr></thead><tbody>
+    ${db().audit.slice(-300).reverse().map(a => `<tr><td>${new Date(a.at).toLocaleString('th-TH')}</td><td>${esc(a.user)}</td><td>${esc(a.action)}</td><td>${esc(a.entity)}</td><td class="small">${esc(a.ids)}</td></tr>`).join('')}</tbody></table></div>`;
+
+  /* ================= Actions ================= */
+  const ACT = {
+    month: el => { ui.ym = addMonth(ui.ym, Number(el.dataset.k)); rerender(); },
+    period: el => { ui.period = el.dataset.p; rerender(); },
+    'emp-edit': el => editEmployee(el.dataset.id), 'emp-hist': el => empHistory(el.dataset.id), 'emp-import': importEmployees, 'emp-export': exportEmployees,
+    'att-add': () => editAttendance(), 'att-edit': el => editAttendance(el.dataset.id),
+    'att-ot-all': async () => {
+      const list = db().attendance.filter(a => a.date.startsWith(ui.ym) && a.otSuggested > 0 && (a.otApproved === null || a.otApproved === undefined));
+      if (!list.length) return toast('ไม่มี OT ที่รอตรวจ');
+      if (!await confirmBox('อนุมัติ OT', `อนุมัติ OT ตามเวลาออกจากเครื่องสแกน ${list.length} วัน รวม ${num(list.reduce((s, a) => s + a.otSuggested, 0))} ชม.`)) return;
+      await Store.put('attendance', list.map(a => Object.assign({}, a, { otApproved: a.otSuggested, otApprovedBy: Store.me.email })), `อนุมัติ OT ${ui.ym} ${list.length} วัน`); rerender();
+    },
+    'scan-confirm': confirmScan, 'scan-cancel': () => { scanState = null; rerender(); },
+    'hol-edit': el => editHoliday(el.dataset.date), 'leave-add': addLeave,
+    'leave-ok': async el => { const l = db().leaves.find(x => x.id === el.dataset.id); await Store.put('leaves', Object.assign({}, l, { status: 'approved', approvedBy: Store.me.email }), `อนุมัติลา ${l.empId} ${l.date}`); rerender(); },
+    'leave-no': async el => { const l = db().leaves.find(x => x.id === el.dataset.id); await Store.put('leaves', Object.assign({}, l, { status: 'rejected', approvedBy: Store.me.email }), `ไม่อนุมัติลา ${l.empId} ${l.date}`); rerender(); },
+    'leave-del': async el => { if (await confirmBox('ลบใบลา', 'ยืนยันลบ')) { await Store.remove('leaves', el.dataset.id, 'ลบใบลา'); rerender(); } },
+    'p-detail': el => payrollDetail(el.dataset.id), 'p-approve': approvePeriod, 'p-lock': lockPeriod, 'p-reopen': reopenPeriod, 'p-export': exportPeriod, 'p-adjust': adjustNext,
+    'item-add': () => editItem(), 'item-edit': el => editItem(el.dataset.id),
+    'item-ok': async el => {
+      const i = db().items.find(x => x.id === el.dataset.id);
+      const def = C.ITEM_CODES.deduction.find(c => c.code === i.code);
+      if (def && def.needsEvidence && !i.evidence) return toast('ค่าความเสียหายต้องมีหลักฐานก่อนอนุมัติ', true);
+      if (i.createdBy === Store.me.email && isGAS && !can('*')) return toast('ผู้กรอกอนุมัติรายการของตนเองไม่ได้', true);
+      await Store.put('items', Object.assign({}, i, { status: 'approved', approvedBy: Store.me.email, approvedAt: new Date().toISOString() }), `อนุมัติรายการ ${C.itemName(i.code)} ${i.amount} ของ ${i.empId}`); rerender();
+    },
+    'item-del': async el => { if (await confirmBox('ลบรายการ', 'ยืนยันลบรายการนี้')) { await Store.remove('items', el.dataset.id, 'ลบรายการเงินได้/หัก'); rerender(); } },
+    'slip-p': el => { ui.slipPeriod = el.dataset.p; rerender(); },
+    print: () => { try { window.print(); } catch (e) { toast('พิมพ์ไม่ได้ในหน้านี้', true); } },
+    'slip-csv': () => {
+      const P = ui.slipPeriod, p = P.toLowerCase(), v = periodRows(ui.ym, P);
+      const rows = [['งวด', 'รหัส', 'ชื่อ', 'ประเภท', 'รายการ', 'บาท']];
+      for (const r of v.rows) { if (ui.slipEmp && r.empId !== ui.slipEmp) continue; for (const l of r[p].earnings) rows.push([`${ui.ym} ${P}`, r.empId, r.name, 'รายได้', l.name, l.amount]); for (const l of r[p].deductions) rows.push([`${ui.ym} ${P}`, r.empId, r.name, 'หัก', l.name, l.amount]); rows.push([`${ui.ym} ${P}`, r.empId, r.name, 'สุทธิ', '', r[p].net]); }
+      exportBox(`slips-${ui.ym}-${P}.csv`, C.toCSV(rows));
+    },
+    'rep-csv': () => exportBox(`${ui.report}-${ui.ym}.csv`, C.toCSV(reportData(ui.report))),
+    'rep-xlsx': () => {
+      if (!window.XLSX) return toast('โหลดไลบรารี XLSX ไม่ได้ — ใช้ CSV', true);
+      try { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(reportData(ui.report)), ui.report); XLSX.writeFile(wb, `${ui.report}-${ui.ym}.xlsx`); Store.log('ส่งออก XLSX', ui.report); } catch (e) { toast('ดาวน์โหลดไม่ได้ในหน้านี้ — ใช้ CSV แล้วคัดลอก', true); }
+    },
+    'rep-sheet': async () => { const url = await gas('apiExportSheet', `${REPORTS[ui.report]} ${ui.ym}`, reportData(ui.report)); modal('สร้างแล้ว', `<p><a href="${esc(url)}" target="_blank" rel="noopener">เปิด Google Sheet</a></p>`); },
+    'set-save': () => saveSettings(false), 'set-new': () => saveSettings(true),
+    'user-add': async () => { const email = $('#u-email').value.trim().toLowerCase(); if (!/^\S+@\S+$/.test(email)) return toast('อีเมลไม่ถูกต้อง', true); await Store.put('users', { id: email, email, role: $('#u-role').value, empId: $('#u-emp').value.trim() }, `เพิ่มผู้ใช้ ${email}`); rerender(); },
+    'user-del': async el => { if (await confirmBox('ลบผู้ใช้', el.dataset.id)) { await Store.remove('users', el.dataset.id, 'ลบผู้ใช้'); rerender(); } },
+    backup: () => exportBox(`payroll-backup-${today()}.json`, JSON.stringify(Object.fromEntries(COLLS.map(c => [c, db()[c]])), null, 1)),
+    'reset-demo': async () => { if (await confirmBox('ล้างข้อมูลในเบราว์เซอร์', 'ข้อมูลทั้งหมดในโหมดตัวอย่างจะถูกแทนที่ด้วยข้อมูลตัวอย่าง')) { for (const c of COLLS) Store.db[c] = []; seedDemo(); Store.db.settings.push(JSON.parse(JSON.stringify(C.DEFAULT_SETTINGS))); Store.save(); rerender(); } }
+  };
+  const CHG = {
+    'att-ot': async el => { const a = db().attendance.find(x => x.id === el.dataset.id); await Store.put('attendance', Object.assign({}, a, { otApproved: el.value === '' ? null : Number(el.value), otApprovedBy: Store.me.email }), `อนุมัติ OT ${a.id} = ${el.value || 'ล้าง'}`); toast('บันทึก OT แล้ว'); },
+    'scan-map': el => { scanState.map[el.dataset.k] = Number(el.value); renderScanMap(); }
+  };
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]'); if (!el || !el.dataset.act || !ACT[el.dataset.act]) return;
+    e.preventDefault();
+    Promise.resolve(ACT[el.dataset.act](el, e)).catch(err => { console.error(err); toast('ผิดพลาด: ' + (err && err.message || err), true); });
+  });
+  document.addEventListener('change', e => {
+    const el = e.target;
+    if (el.id === 'ym') { if (el.value) { ui.ym = el.value; rerender(); } return; }
+    if (el.id === 'role-switch') { Store.me.role = el.value; Store.me.empId = el.value === 'Employee' ? (db().employees[0] || {}).id : ''; try { localStorage.setItem(LS + '.role', el.value); } catch (er) { } return rerender(); }
+    if (el.dataset && el.dataset.chg && CHG[el.dataset.chg]) Promise.resolve(CHG[el.dataset.chg](el)).catch(err => toast('ผิดพลาด: ' + (err.message || err), true));
+  });
+  addEventListener('hashchange', route);
+
+  /* ================= ข้อมูลตัวอย่าง (ชื่อสมมุติ) ================= */
+  function seedDemo() {
+    const D = Store.db;
+    const emp = (id, nick, fn, ln, type, group, dept, sal, other, daily, scan, sun) => ({ id, nickname: nick, firstName: fn, lastName: ln, type, group, dept, salary: sal, otherIncome: other, dailyRate: daily, scanId: scan, deductSundays: sun, ssoEnabled: true, status: 'ทำงาน', startDate: '2022-03-01', birthDate: '1990-05-1' + scan.slice(-1), payMethod: 'เงินสด', wageHistory: [{ effectiveFrom: '2022-03-01', salary: sal, otherIncome: other, dailyRate: daily, reason: 'ค่าจ้างเริ่มต้น', by: 'ตัวอย่าง' }] });
+    D.employees = [
+      emp('900101', 'เอ', 'สมชาย', 'ตัวอย่าง', 'monthly', 'tech', 'ช่าง', 12000, 5000, 0, '101', true),
+      emp('900102', 'บี', 'สมศักดิ์', 'ทดลอง', 'monthly', 'tech', 'ช่าง', 11500, 4500, 0, '102', true),
+      emp('900103', 'ซี', 'วิชัย', 'สมมุติ', 'monthly', 'tech', 'ช่าง', 10000, 3800, 0, '103', true),
+      emp('900104', 'ดี', 'สุดา', 'ตัวอย่าง', 'monthly', 'office', 'พนักงานขาย', 11000, 3800, 0, '104', false),
+      emp('900105', 'อี', 'มาลี', 'ทดลอง', 'monthly', 'office', 'บัญชี', 10000, 2500, 0, '105', false),
+      emp('770101', 'เอฟ', 'ธนา', 'ฝึกงาน', 'daily', 'tech', 'นักศึกษาฝึกงาน', 0, 0, 250, '201', false),
+      emp('770102', 'จี', 'นภา', 'สมมุติ', 'daily', 'maid', 'แม่บ้าน', 0, 0, 380, '202', false)
+    ];
+    D.employees[6].ssoEnabled = true;
+    D.holidays = [
+      { id: 'H2026-12-05', date: '2026-12-05', name: 'วันพ่อแห่งชาติ (ตัวอย่าง)', kind: 'วันหยุดตามประเพณี', deductDaily: false, deductMonthly: false, reason: 'ข้อมูลตัวอย่าง' },
+      { id: 'H2026-12-10', date: '2026-12-10', name: 'วันรัฐธรรมนูญ (ตัวอย่าง)', kind: 'วันหยุดตามประเพณี', deductDaily: false, deductMonthly: false, reason: 'ข้อมูลตัวอย่าง' },
+      { id: 'H2026-12-31', date: '2026-12-31', name: 'วันสิ้นปี (ตัวอย่าง)', kind: 'วันหยุดร้าน', deductDaily: true, deductMonthly: false, reason: 'ข้อมูลตัวอย่าง' }
+    ];
+    // สร้างสแกนตัวอย่าง พ.ย. 2026 – 18 ธ.ค. 2026
+    let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+    const att = [];
+    const hm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+    for (const [y, m, last] of [[2026, 11, 30], [2026, 12, 18]]) {
+      for (let d = 1; d <= last; d++) {
+        const ds = C.ymd(y, m, d); if (C.dow(ds) === 0 || D.holidays.some(h => h.date === ds)) continue;
+        for (const e of D.employees) {
+          if (rnd() < 0.04) continue; // ขาด/ลา
+          const g = C.DEFAULT_SETTINGS.groups.find(x => x.id === e.group);
+          const inM = (+g.checkinFrom.slice(0, 2)) * 60 + (+g.checkinFrom.slice(3)) + Math.floor(rnd() * 14) + (rnd() < 0.08 ? 15 : 0);
+          const outM = 17 * 60 + 30 + Math.floor(rnd() * 15) + (rnd() < 0.2 ? 60 + Math.floor(rnd() * 40) : 0);
+          const lunchOut = 12 * 60 + Math.floor(rnd() * 15);
+          att.push({ scanId: e.scanId, dateTime: `${ds} ${hm(inM)}` }, { scanId: e.scanId, dateTime: `${ds} ${hm(lunchOut)}` }, { scanId: e.scanId, dateTime: `${ds} ${hm(lunchOut + 40 + Math.floor(rnd() * 6))}` });
+          if (!(d === 9 && e.id === '900103')) att.push({ scanId: e.scanId, dateTime: `${ds} ${hm(outM)}` });
+        }
+      }
+    }
+    D.attendance = C.buildAttendance(att, D.employees, [C.DEFAULT_SETTINGS], []).records.map(r => Object.assign(r, { otApproved: r.date < '2026-12-01' ? r.otSuggested : null }));
+    D.leaves = [
+      { id: 'L1', empId: '900101', date: '2026-11-10', type: 'ลาป่วย', days: 1, status: 'approved', note: 'ตัวอย่าง' },
+      { id: 'L2', empId: '900104', date: '2026-12-03', type: 'ลากิจ', days: 1, status: 'approved', note: 'ตัวอย่าง' },
+      { id: 'L3', empId: '900102', date: '2026-12-17', type: 'ลาพักร้อน', days: 0.5, status: 'pending', note: 'ตัวอย่าง' }
+    ];
+    const it = (id, empId, y, m, period, code, amount, status, note) => ({ id, empId, year: y, month: m, period, code, amount, status, note, createdBy: 'ตัวอย่าง', approvedBy: status === 'approved' ? 'ตัวอย่าง' : '' });
+    D.items = [
+      it('I1', '900101', 2026, 11, 'W2', 'commission', 650, 'approved', 'ยอดขายยาง'), it('I2', '900102', 2026, 11, 'W1', 'advance', 2000, 'approved', 'เบิก W1'),
+      it('I3', '900101', 2026, 11, 'W2', 'water', 180, 'approved'), it('I4', '900101', 2026, 11, 'W2', 'electric', 240, 'approved'),
+      it('I5', '900103', 2026, 12, 'W1', 'advance', 1500, 'approved', 'เบิก W1'), it('I6', '900104', 2026, 12, 'W2', 'commission', 900, 'pending', 'รอยืนยันยอด'),
+      it('I7', '900102', 2026, 12, 'W2', 'damage', 300, 'pending', 'ไม่มีหลักฐาน — อนุมัติไม่ได้')
+    ];
+    D.audit = [{ id: 'a0', at: new Date().toISOString(), user: 'ระบบ', action: 'สร้างข้อมูลตัวอย่าง (ชื่อสมมุติ)', entity: 'demo', ids: '', count: 0 }];
+  }
+
+  /* ================= Boot ================= */
+  Store.load().then(() => {
+    if (Store.me.role === 'Employee') ui.slipPeriod = 'W1';
+    route();
+    $('#boot').remove();
+  }).catch(err => { $('#boot').textContent = 'โหลดข้อมูลไม่สำเร็จ: ' + (err && err.message || err); });
+}
+
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" async></script>
+</body>
+</html>

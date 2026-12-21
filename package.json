@@ -1,0 +1,10 @@
+{
+  "name": "mst-payroll",
+  "version": "0.1.0",
+  "private": true,
+  "description": "เว็บแอปเงินเดือน Cockpit M.S. Tire (Google Apps Script + Google Sheets ใน Drive)",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node test/calc.test.js"
+  }
+}
