@@ -91,6 +91,7 @@ button.th{all:unset;cursor:pointer;font-weight:600;color:var(--muted)}button.th:
 td.hot,.hot{color:var(--claret);font-weight:700}li.hot{background:var(--warn);border-radius:6px;padding:2px 6px}
 .up{color:var(--teal);font-weight:700}.down{color:var(--claret);font-weight:700}
 p.warn{background:var(--warn);border-left:4px solid var(--yellow);padding:8px 12px;border-radius:6px}
+table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 8px}table.dedgrid input.pending{background:var(--warn)}
 
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -770,7 +771,7 @@ p.warn{background:var(--warn);border-left:4px solid var(--yellow);padding:8px 12
     leave: { t: 'ลาและวันหยุด', p: () => can('leave') || can('leave_approve') || can('holiday') },
     payroll: { t: 'เงินเดือน W1/W2', p: () => can('payroll') },
     wages: { t: 'ประวัติเงินเดือน', p: () => can('sensitive') || can('*') },
-    deductions: { t: 'ยอดหักรายคน', p: () => can('reports') },
+    deductions: { t: 'ยอดหักรายคน', p: () => can('reports') || can('items') },
     slips: { t: 'สลิป', p: () => can('slips') || can('own_slip') },
     reports: { t: 'รายงาน', p: () => can('reports') },
     settings: { t: 'ตั้งค่า', p: () => can('*') },
@@ -1413,8 +1414,8 @@ p.warn{background:var(--warn);border-left:4px solid var(--yellow);padding:8px 12
     const cols = DEDUCT_CATS;
     const tot = k => data.reduce((s, [, c]) => s + (c['d_' + k] || 0), 0);
     const all = db().employees.filter(isActive).map(e => [e, monthCats(ui.ym, e.id)]).filter(([, c]) => c);
-    return monthBar(`<select id="ded-emp" aria-label="พนักงาน">${emps.map(e => `<option value="${esc(e.id)}" ${e.id === ui.dedEmp ? 'selected' : ''}>${esc(e.id)} ${esc(C.displayName(e))}</option>`).join('')}</select>`) +
-      `<h2>${esc(empName(ui.dedEmp))} · ยอดหักปี ${+y + 543}</h2>
+    return monthBar('') + dedGrid() + `<div class="bar"><select id="ded-emp" aria-label="พนักงาน">${emps.map(e => `<option value="${esc(e.id)}" ${e.id === ui.dedEmp ? 'selected' : ''}>${esc(e.id)} ${esc(C.displayName(e))}</option>`).join('')}</select></div>
+      <h2>${esc(empName(ui.dedEmp))} · ยอดหักปี ${+y + 543}</h2>
       <div class="stats">${cols.map(([k, l]) => `<div class="stat"><span>${l}</span><b>${money(tot(k))}</b></div>`).join('')}</div>
       <div class="scroll"><table><thead><tr><th>เดือน</th>${cols.map(c => `<th class="r">${c[1]}</th>`).join('')}<th class="r">รวมหัก</th></tr></thead><tbody>
       ${data.map(([m, c]) => `<tr><td>${esc(thMonth(m))}</td>${cols.map(([k]) => `<td class="r">${c['d_' + k] ? money(c['d_' + k]) : ''}</td>`).join('')}<td class="r"><b>${money(cols.reduce((s, [k]) => s + (c['d_' + k] || 0), 0))}</b></td></tr>`).join('') || `<tr><td colspan="${cols.length + 2}">ไม่มีข้อมูล</td></tr>`}
@@ -1423,7 +1424,44 @@ p.warn{background:var(--warn);border-left:4px solid var(--yellow);padding:8px 12
       <div class="scroll"><table><thead><tr><th>พนักงาน</th>${cols.map(c => `<th class="r">${c[1]}</th>`).join('')}<th class="r">รวมหัก</th></tr></thead><tbody>
       ${all.map(([e, c]) => `<tr><td>${esc(e.id)} ${esc(C.displayName(e))}</td>${cols.map(([k]) => `<td class="r">${c['d_' + k] ? money(c['d_' + k]) : ''}</td>`).join('')}<td class="r"><b>${money(cols.reduce((s, [k]) => s + (c['d_' + k] || 0), 0))}</b></td></tr>`).join('')}</tbody></table></div>`;
   };
-  AFTER.deductions = () => { $('#ded-emp').addEventListener('change', e => { ui.dedEmp = e.target.value; rerender(); }); };
+  // กรอกรายการหักทั้งเดือนในตารางเดียว (สร้างเป็นรายการเงินได้/หัก ที่มาจากตาราง)
+  const GRID_CODES = [['advance', 'เบิกล่วงหน้า'], ['water', 'ค่าน้ำ'], ['electric', 'ค่าไฟ'], ['late', 'หักมาสาย (เพิ่มเติม)'], ['tax', 'ภาษี'], ['other', 'หักอื่นๆ']];
+  const gridItem = (empId, code, ym, P) => db().items.find(i => i.source === 'grid' && i.empId === empId && i.code === code && `${i.year}-${pad(i.month)}` === ym && i.period === P);
+  function dedGrid() {
+    if (!can('items')) return '';
+    const P = ui.dedP || 'W2', open = periodOpen(ui.ym, P);
+    const emps = db().employees.filter(isActive).sort((a, b) => String(a.dept || '').localeCompare(String(b.dept || ''), 'th') || String(a.id).localeCompare(String(b.id)));
+    const live = computeMonth(ui.ym);
+    const auto = (id, code) => { const r = live.rows.find(x => x.empId === id); return r ? r.w2.deductions.filter(d => d.code === code).reduce((s, d) => s + d.amount, 0) : 0; };
+    const st = it => it ? (it.status === 'approved' ? '' : ' pending') : '';
+    return `<section class="panel"><h2>กรอกรายการหัก · ${esc(thMonth(ui.ym))}</h2>
+      <div class="bar"><label>งวดที่หัก <select id="ded-p"><option value="W2" ${P === 'W2' ? 'selected' : ''}>W2 (สิ้นเดือน)</option><option value="W1" ${P === 'W1' ? 'selected' : ''}>W1 (วันที่ 15)</option></select></label>
+      ${open ? `<button class="primary" data-act="ded-save">บันทึกตาราง</button>${can('item_approve') || can('*') ? '<label><input type="checkbox" id="ded-approve" checked> อนุมัติทันที</label>' : ''}` : '<span class="muted">งวดนี้ปิดแล้ว แก้ไขไม่ได้</span>'}</div>
+      <p class="muted small">ใส่ยอดเป็นบาท ช่องว่าง = ไม่หัก · ประกันสังคม กองทุนสงเคราะห์ และหักมาสายจากเวลาสแกน ระบบคิดให้เอง (แสดงไว้ให้ดู) · ช่องสีเหลือง = รออนุมัติ</p>
+      <div class="scroll"><table class="dedgrid"><thead><tr><th>พนักงาน</th>${GRID_CODES.map(c => `<th class="r">${c[1]}</th>`).join('')}<th class="r muted">ประกันสังคม</th><th class="r muted">กองทุนฯ</th><th class="r muted">มาสาย (สแกน)</th></tr></thead><tbody>
+      ${emps.map(e => `<tr><td>${esc(e.id)} ${esc(C.displayName(e))}</td>${GRID_CODES.map(([c]) => { const it = gridItem(e.id, c, ui.ym, P); return `<td class="r"><input class="num${st(it)}" type="number" min="0" step="any" inputmode="decimal" data-emp="${esc(e.id)}" data-code="${c}" value="${it ? esc(it.amount) : ''}" ${open ? '' : 'disabled'} aria-label="${esc(C.displayName(e))} ${c}"></td>`; }).join('')}
+        <td class="r muted">${money(auto(e.id, 'sso'))}</td><td class="r muted">${money(auto(e.id, 'welfare'))}</td><td class="r muted">${money(auto(e.id, 'late_auto'))}</td></tr>`).join('')}
+      </tbody></table></div></section>`;
+  }
+  async function saveDedGrid() {
+    const P = ui.dedP || 'W2'; if (!periodOpen(ui.ym, P)) return toast(`งวด ${P} ปิดแล้ว`, true);
+    const [y, m] = ui.ym.split('-').map(Number), approve = !!($('#ded-approve') && $('#ded-approve').checked), now = new Date().toISOString();
+    const put = [], del = [];
+    for (const inp of document.querySelectorAll('table.dedgrid input[data-code]')) {
+      const v = inp.value.trim() === '' ? 0 : Number(inp.value), old = gridItem(inp.dataset.emp, inp.dataset.code, ui.ym, P);
+      if (isNaN(v) || v < 0) return toast('ใส่ตัวเลขที่ไม่ติดลบ', true);
+      if (!v) { if (old) del.push(old.id); continue; }
+      if (old && +old.amount === v && (old.status === 'approved' || !approve)) continue;
+      put.push(Object.assign({}, old || { id: uid(), createdBy: Store.me.email, createdAt: now, source: 'grid' }, { empId: inp.dataset.emp, code: inp.dataset.code, amount: v, period: P, year: y, month: m, date: today(), note: 'กรอกจากตารางยอดหัก',
+        status: approve ? 'approved' : 'pending', approvedBy: approve ? Store.me.email : '', approvedAt: approve ? now : '' }));
+    }
+    if (!put.length && !del.length) return toast('ไม่มีอะไรเปลี่ยน');
+    if (put.length) await Store.put('items', put, `บันทึกตารางยอดหัก ${ui.ym} ${P}: ${put.length} รายการ${approve ? ' (อนุมัติ)' : ''}`);
+    for (const id of del) await Store.remove('items', id, `ลบยอดหักจากตาราง ${ui.ym} ${P}`);
+    toast(`บันทึกแล้ว ${put.length} รายการ${del.length ? ` · ลบ ${del.length}` : ''}`); rerender();
+  }
+  AFTER.deductions = () => {
+    const dp = $('#ded-p'); if (dp) dp.addEventListener('change', e => { ui.dedP = e.target.value; rerender(); }); $('#ded-emp').addEventListener('change', e => { ui.dedEmp = e.target.value; rerender(); }); };
 
   /* ----- รายงาน ----- */
   const REPORTS = { breakdown: 'รายรับ-รายจ่ายรายคน', register: 'Payroll register', deductions: 'รายงานรายการหัก', cost: 'สรุปค่าใช้จ่าย', annual: 'สรุปรายปีรายคน', leave: 'สรุปการลา' };
@@ -1582,7 +1620,7 @@ p.warn{background:var(--warn);border-left:4px solid var(--yellow);padding:8px 12
     month: el => { ui.ym = addMonth(ui.ym, Number(el.dataset.k)); rerender(); },
     period: el => { ui.period = el.dataset.p; rerender(); },
     'emp-sort': el => { const k = el.dataset.k; ui.empSort = ui.empSort && ui.empSort.k === k ? { k, dir: -ui.empSort.dir } : { k, dir: 1 }; rerender(); },
-    'lv-bulk': el => bulkLeave(el.dataset.op), 'wage-adjust': adjustWage, 'wage-import': importWages,
+    'lv-bulk': el => bulkLeave(el.dataset.op), 'wage-adjust': adjustWage, 'ded-save': saveDedGrid, 'wage-import': importWages,
     'wage-csv': () => exportBox('salary-history.csv', C.toCSV([['มีผลตั้งแต่', 'รหัส', 'ชื่อ', 'ค่าแรงพื้นฐาน', 'รายรับอื่นๆ', 'เหตุผล', 'โดย'], ...db().employees.flatMap(e => (e.wageHistory || []).map(w => [w.effectiveFrom, e.id, C.displayName(e), w.salary, w.otherIncome, w.reason, w.by]))])),
     'emp-edit': el => editEmployee(el.dataset.id), 'emp-hist': el => empHistory(el.dataset.id), 'emp-import': importEmployees, 'emp-export': exportEmployees,
     'att-add': () => editAttendance(), 'att-edit': el => editAttendance(el.dataset.id),
