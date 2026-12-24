@@ -275,7 +275,7 @@
         w1: { earnings: [], deductions: [] }, w2: { earnings: [], deductions: [] }, warnings: warn
       };
 
-      let rate, base, ssoWageFull, unpaidDays = 0;
+      let rate, base, ssoWageFull, fixedWage, unpaidDays = 0;
       const W1items = okItems.filter(i => i.period === 'W1' && i.code !== 'ot_hours');
       const W2items = okItems.filter(i => i.period !== 'W1' && i.code !== 'ot_hours');
 
@@ -309,7 +309,10 @@
           row.w2.earnings.push({ code: 'sunday_pay', name: `ค่าแรงวันอาทิตย์ ${s.dailyPaidSundays} วัน × ${fmtN(rate)}`, amount: rate * s.dailyPaidSundays });
         }
         base = rate * (row.w1.paidDays + row.w2.paidDays) + (row.days.worked > 0 ? rate * (s.dailyPaidSundays || 0) : 0);
-        ssoWageFull = base;
+        // ค่าแรงพื้นฐาน (fixed) ใช้คิดประกันสังคม/กองทุนสงเคราะห์ — ไม่รวมเบี้ยเลี้ยง/รายรับอื่นๆ
+        const fixedShare = mb > 0 ? (Number(e.salary) || 0) / mb : 1;
+        fixedWage = base * fixedShare;
+        ssoWageFull = s.sso.includeOtherIncome ? base : fixedWage;
       } else {
         const salary = Number(e.salary) || 0, other = Number(e.otherIncome) || 0;
         base = salary + other;
@@ -353,6 +356,7 @@
         const ssoBase = s.sso.includeOtherIncome ? base : salary;
         const prorate = e.ssoProrate === undefined || e.ssoProrate === '' ? s.sso.prorate : !!e.ssoProrate;
         ssoWageFull = prorate ? ssoBase * (s.dayDivisor - unpaidDays) / s.dayDivisor : ssoBase;
+        fixedWage = Math.max(0, salary * (s.dayDivisor - unpaidDays) / s.dayDivisor);
       }
 
       // OT (จ่ายปลายเดือน)
@@ -371,7 +375,7 @@
         row.w2.deductions.push({ code: 'sso', name: `ประกันสังคม ${s.sso.ratePct}%`, amount: sso });
       }
       if (s.welfare.enabled && e.welfareEnabled !== false && s.welfare.ratePct) {
-        row.w2.deductions.push({ code: 'welfare', name: `กองทุนสงเคราะห์ลูกจ้าง ${s.welfare.ratePct}%`, amount: roundTo(base * s.welfare.ratePct / 100, 1, 'round') });
+        row.w2.deductions.push({ code: 'welfare', name: `กองทุนสงเคราะห์ลูกจ้าง ${s.welfare.ratePct}%`, amount: roundTo(fixedWage * s.welfare.ratePct / 100, 1, 'round') });
       }
       // มาสาย
       const lateAmt = lateCount * (s.late.perOccurrence || 0) + lateMin * (s.late.perMinute || 0);

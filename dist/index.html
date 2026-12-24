@@ -377,7 +377,7 @@ td.hot,.hot{color:var(--claret);font-weight:700}li.hot{background:var(--warn);bo
         w1: { earnings: [], deductions: [] }, w2: { earnings: [], deductions: [] }, warnings: warn
       };
 
-      let rate, base, ssoWageFull, unpaidDays = 0;
+      let rate, base, ssoWageFull, fixedWage, unpaidDays = 0;
       const W1items = okItems.filter(i => i.period === 'W1' && i.code !== 'ot_hours');
       const W2items = okItems.filter(i => i.period !== 'W1' && i.code !== 'ot_hours');
 
@@ -411,7 +411,10 @@ td.hot,.hot{color:var(--claret);font-weight:700}li.hot{background:var(--warn);bo
           row.w2.earnings.push({ code: 'sunday_pay', name: `ค่าแรงวันอาทิตย์ ${s.dailyPaidSundays} วัน × ${fmtN(rate)}`, amount: rate * s.dailyPaidSundays });
         }
         base = rate * (row.w1.paidDays + row.w2.paidDays) + (row.days.worked > 0 ? rate * (s.dailyPaidSundays || 0) : 0);
-        ssoWageFull = base;
+        // ค่าแรงพื้นฐาน (fixed) ใช้คิดประกันสังคม/กองทุนสงเคราะห์ — ไม่รวมเบี้ยเลี้ยง/รายรับอื่นๆ
+        const fixedShare = mb > 0 ? (Number(e.salary) || 0) / mb : 1;
+        fixedWage = base * fixedShare;
+        ssoWageFull = s.sso.includeOtherIncome ? base : fixedWage;
       } else {
         const salary = Number(e.salary) || 0, other = Number(e.otherIncome) || 0;
         base = salary + other;
@@ -455,6 +458,7 @@ td.hot,.hot{color:var(--claret);font-weight:700}li.hot{background:var(--warn);bo
         const ssoBase = s.sso.includeOtherIncome ? base : salary;
         const prorate = e.ssoProrate === undefined || e.ssoProrate === '' ? s.sso.prorate : !!e.ssoProrate;
         ssoWageFull = prorate ? ssoBase * (s.dayDivisor - unpaidDays) / s.dayDivisor : ssoBase;
+        fixedWage = Math.max(0, salary * (s.dayDivisor - unpaidDays) / s.dayDivisor);
       }
 
       // OT (จ่ายปลายเดือน)
@@ -473,7 +477,7 @@ td.hot,.hot{color:var(--claret);font-weight:700}li.hot{background:var(--warn);bo
         row.w2.deductions.push({ code: 'sso', name: `ประกันสังคม ${s.sso.ratePct}%`, amount: sso });
       }
       if (s.welfare.enabled && e.welfareEnabled !== false && s.welfare.ratePct) {
-        row.w2.deductions.push({ code: 'welfare', name: `กองทุนสงเคราะห์ลูกจ้าง ${s.welfare.ratePct}%`, amount: roundTo(base * s.welfare.ratePct / 100, 1, 'round') });
+        row.w2.deductions.push({ code: 'welfare', name: `กองทุนสงเคราะห์ลูกจ้าง ${s.welfare.ratePct}%`, amount: roundTo(fixedWage * s.welfare.ratePct / 100, 1, 'round') });
       }
       // มาสาย
       const lateAmt = lateCount * (s.late.perOccurrence || 0) + lateMin * (s.late.perMinute || 0);
@@ -789,8 +793,8 @@ td.hot,.hot{color:var(--claret);font-weight:700}li.hot{background:var(--warn);bo
       { k: 'birthDate', label: 'วันเกิด', type: 'date' }, { k: 'startDate', label: 'วันที่เริ่มงาน', type: 'date', req: true },
       { k: 'endDate', label: 'วันที่สิ้นสุด (ลาออก/เลิกจ้าง/ครบฝึกงาน)', type: 'date' },
       { k: 'status', label: 'สถานะ', type: 'select', opts: C.STATUSES },
-      { k: 'salary', label: 'ค่าแรงพื้นฐาน / ฐานเงินเดือน ต่อเดือน', type: 'number', hint: 'รายวัน: ค่าแรงต่อวัน = (ค่าแรงพื้นฐาน + รายรับอื่นๆ) ÷ 30' },
-      { k: 'otherIncome', label: 'รายรับอื่นๆ ต่อเดือน', type: 'number', hint: 'ไม่รวมในฐานประกันสังคม (ตั้งค่าได้)' },
+      { k: 'salary', label: 'ค่าแรงพื้นฐาน (fixed) ต่อเดือน', type: 'number', hint: 'ใช้คิดประกันสังคมและกองทุนสงเคราะห์ลูกจ้าง' },
+      { k: 'otherIncome', label: 'เบี้ยเลี้ยง / รายรับอื่นๆ ต่อเดือน', type: 'number', hint: 'ฐาน + เบี้ยเลี้ยง ÷ 30 = ค่าแรงต่อวัน ใช้คิดวันหยุด วันลา และ OT' },
       { k: 'dailyRate', label: 'ค่าแรงต่อวัน (ใช้เมื่อไม่กรอกค่าแรงพื้นฐาน)', type: 'number' },
       { k: 'wageEffective', label: 'ค่าจ้างใหม่มีผลตั้งแต่', type: 'date', hint: 'กรอกเมื่อเปลี่ยนค่าจ้าง' },
       { k: 'wageReason', label: 'เหตุผลการเปลี่ยนค่าจ้าง' },
@@ -1397,7 +1401,7 @@ td.hot,.hot{color:var(--claret);font-weight:700}li.hot{background:var(--warn);bo
     { k: 'ot.minMinutes', label: 'OT ขั้นต่ำ (นาทีหลังเลิกงาน)', type: 'number' }, { k: 'ot.blockMinutes', label: 'นับ OT ทีละ (นาที)', type: 'number' },
     { k: 'sso.enabled', label: 'ประกันสังคม', type: 'check', text: 'เปิดใช้' }, { k: 'sso.ratePct', label: 'อัตราประกันสังคม (%)', type: 'number', hint: 'ตรวจอัตราจากสำนักงานประกันสังคมก่อนใช้' },
     { k: 'sso.minBase', label: 'ฐานค่าจ้างขั้นต่ำ', type: 'number' }, { k: 'sso.maxBase', label: 'ฐานค่าจ้างสูงสุด (เพดาน)', type: 'number' },
-    { k: 'sso.includeOtherIncome', label: 'ฐานประกันสังคมรวมรายได้ประจำอื่น', type: 'check', text: 'รวม' },
+    { k: 'sso.includeOtherIncome', label: 'ฐานประกันสังคม/กองทุนสงเคราะห์', type: 'check', text: 'รวมเบี้ยเลี้ยงด้วย (ปกติ: ใช้ค่าแรงพื้นฐานเท่านั้น)' },
     { k: 'sso.prorate', label: 'ฐานตามวันที่ได้รับค่าจ้าง', type: 'check', text: 'หักวันลา/อาทิตย์ออกจากฐาน (ชีตเดิม)' },
     { k: 'sso.roundMode', label: 'ปัดเศษประกันสังคม', type: 'select', opts: [['none', 'ไม่ปัด'], ['round', 'ปัดใกล้สุด'], ['floor', 'ปัดลง'], ['ceil', 'ปัดขึ้น']] },
     { k: 'welfare.enabled', label: 'กองทุนสงเคราะห์ลูกจ้าง', type: 'check', text: 'เปิดใช้ (เมื่อยืนยันการบังคับใช้)' }, { k: 'welfare.ratePct', label: 'อัตรากองทุนสงเคราะห์ (%)', type: 'number' },

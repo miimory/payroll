@@ -105,6 +105,26 @@ t('รายเดือน: เริ่มงานกลางเดือน
   // 11–31 ธ.ค. = 21 วัน → 500 × 21 = 10,500
   assert.strictEqual(r.w1.net + r.w2.net, 10500);
 });
+t('ค่าแรงพื้นฐานใช้คิดประกันสังคม/กองทุนสงเคราะห์, ฐาน + เบี้ยเลี้ยงใช้คิดวันหยุด/ลา/OT', () => {
+  const st = [Object.assign({}, C.DEFAULT_SETTINGS, { welfare: { enabled: true, ratePct: 2 } })];
+  const m = { id: 'M2', firstName: 'ฐาน', type: 'monthly', salary: 10000, otherIncome: 2000, group: 'office', startDate: '2020-01-01', status: 'พนักงานประจำ' };
+  const lv = [{ id: 'L1', empId: 'M2', date: '2026-11-10', type: 'ลากิจ', days: 1, status: 'อนุมัติ' }];
+  const att = [{ id: 'M2|2026-11-20', empId: 'M2', date: '2026-11-20', in: '08:00', out: '19:30', lateMin: 0, flags: [], otApproved: 2, dayFraction: 1 }];
+  const r = C.compute({ year: 2026, month: 11, employees: [m], leaves: lv, items: [], holidays: [], attendance: att, settings: st }).rows[0];
+  assert.strictEqual(r.rate, 400);                                             // (10,000 + 2,000) / 30
+  const D = r.w2.deductions, E = r.w2.earnings;
+  if (D.find(x => x.code === 'leave')) assert.strictEqual(D.find(x => x.code === 'leave').amount, 400);
+  assert.strictEqual(E.find(x => x.code === 'ot_hours').amount, 100);          // 2 ชม. × 400/8
+  assert.strictEqual(D.find(x => x.code === 'welfare').amount, Math.round(10000 * (30 - (D.find(x => x.code === 'leave') ? 1 : 0)) / 30 * 0.02));
+  assert.ok(D.find(x => x.code === 'sso').amount <= 500);                    // ไม่รวมเบี้ยเลี้ยง
+  const d = { id: 'D3', firstName: 'รายวัน', type: 'daily', salary: 6000, otherIncome: 3000, group: 'tech', startDate: '2020-01-01', status: 'พนักงานประจำ' };
+  const days = Array.from({ length: 20 }, (_, i) => `2026-11-${String(i + 2).padStart(2, '0')}`).filter(x => C.dow(x) !== 0).slice(0, 20);
+  const att2 = days.map(x => ({ id: 'D3|' + x, empId: 'D3', date: x, in: '07:40', out: '17:30', lateMin: 0, flags: [], dayFraction: 1 }));
+  const r2 = C.compute({ year: 2026, month: 11, employees: [d], leaves: [], items: [], holidays: [], attendance: att2 }).rows[0];
+  assert.strictEqual(r2.rate, 300);
+  const paid = (days.length + 2) * 300, fixed = paid * 6000 / 9000;
+  assert.strictEqual(r2.w2.deductions.find(x => x.code === 'sso').amount, Math.min(Math.max(fixed, 1650), 17500) * 0.05);
+});
 t('พนักงานสถานะลาออกที่ไม่มีวันที่สิ้นสุด ไม่ถูกคำนวณ', () => {
   const e = { id: 'X1', firstName: 'ออก', type: 'monthly', salary: 10000, startDate: '2020-01-01', status: 'ลาออก' };
   assert.strictEqual(C.compute({ year: 2026, month: 11, employees: [e], leaves: [], items: [], holidays: [], attendance: [] }).rows.length, 0);
