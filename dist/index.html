@@ -92,6 +92,7 @@ td.hot,.hot{color:var(--claret);font-weight:700}li.hot{background:var(--warn);bo
 .up{color:var(--teal);font-weight:700}.down{color:var(--claret);font-weight:700}
 p.warn{background:var(--warn);border-left:4px solid var(--yellow);padding:8px 12px;border-radius:6px}
 table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 8px}table.dedgrid input.pending{background:var(--warn)}
+.tag{white-space:nowrap}td.nw,.nw{white-space:nowrap}
 
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -862,9 +863,12 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
   const EMP_COLS = [
     ['id', 'รหัส', e => e.id], ['name', 'ชื่อ', e => C.displayName(e)], ['dept', 'แผนก', e => e.dept || ''], ['type', 'ประเภท', e => TYPE[e.type] || ''],
     ['age', 'อายุ', e => age(e.birthDate)], ['tenure', 'อายุงาน', e => { const d = ymdDiff(e.startDate, C.ENDED.includes(e.status) ? e.endDate : null); return d ? d.y * 12 + d.m : -1; }],
-    ['wage', 'ค่าแรง', e => e.type === 'daily' ? dailyRateOf(e) : (+e.salary || 0)], ['monthly', 'รายรับประจำ/เดือน', e => (+e.salary || 0) + (+e.otherIncome || 0)],
+    ['wage', 'ค่าแรง', e => e.type === 'daily' ? dailyRateOf(curWage(e)) : curWage(e).salary], ['monthly', 'รายรับประจำ/เดือน', e => curWage(e).salary + curWage(e).otherIncome],
     ['status', 'สถานะ', e => e.status]
   ];
+  // ค่าจ้างที่มีผลวันนี้ (จากประวัติเงินเดือน ถ้ามี)
+  function curWage(e) { const w = C.wageAt(e, today()) || e; return Object.assign({}, e, { salary: +w.salary || 0, otherIncome: +w.otherIncome || 0 }); }
+  const MORE_COLS = ['age', 'tenure'];
   function dupScanBanner() {
     const m = {};
     for (const e of db().employees) { const k = String(e.scanId || '').trim(); if (k && !C.ENDED.includes(e.status)) (m[k] = m[k] || []).push(e); }
@@ -874,6 +878,8 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
   R.employees = () => {
     ui.empSort = ui.empSort || { k: 'dept', dir: 1 };
     ui.empStatus = ui.empStatus || ['พนักงานประจำ', 'ทดลองงาน'];
+    if (ui.empMore == null) ui.empMore = localStorage.getItem('mst-emp-more') === '1';
+    const cols = EMP_COLS.filter(c => ui.empMore || !MORE_COLS.includes(c[0])), showTax = ui.empMore && can('sensitive');
     const q = ui.empFilter.toLowerCase();
     const col = EMP_COLS.find(c => c[0] === ui.empSort.k);
     const depts = [...new Set(db().employees.map(e => e.dept || ''))].filter(Boolean).sort();
@@ -884,14 +890,15 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
       <select id="emp-type" aria-label="ประเภท"><option value="">ทุกประเภท</option>${Object.entries(TYPE).map(([k, l]) => `<option value="${k}" ${ui.empType === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <select id="emp-dept" aria-label="แผนก"><option value="">ทุกแผนก</option>${depts.map(d => `<option ${ui.empDept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
       ${can('employees') ? `<button class="primary" data-act="emp-edit">+ เพิ่มพนักงาน</button><button data-act="emp-import">นำเข้า CSV</button>` : ''}<button data-act="emp-export">ส่งออก CSV</button></div>
-      <div class="bar chips">${C.STATUSES.map(st => `<label class="chip"><input type="checkbox" data-chg="emp-status" value="${esc(st)}" ${ui.empStatus.includes(st) ? 'checked' : ''}> ${esc(st)} <small>${db().employees.filter(e => e.status === st).length}</small></label>`).join('')}</div>
+      <div class="bar chips">${C.STATUSES.map(st => `<label class="chip"><input type="checkbox" data-chg="emp-status" value="${esc(st)}" ${ui.empStatus.includes(st) ? 'checked' : ''}> ${esc(st)} <small>${db().employees.filter(e => e.status === st).length}</small></label>`).join('')}
+      <label class="chip"><input type="checkbox" data-chg="emp-more" ${ui.empMore ? 'checked' : ''}> แสดงอายุ อายุงาน${can('sensitive') ? ' เลขผู้เสียภาษี' : ''}</label></div>
       ${dupScanBanner()}<p class="muted small">แสดง ${list.length} คน · กดหัวตารางเพื่อเรียง</p>
-      <div class="scroll"><table class="stack"><thead><tr>${EMP_COLS.map(([k, l]) => `<th class="${['wage', 'monthly', 'age', 'tenure'].includes(k) ? 'r' : ''}"><button class="th" data-act="emp-sort" data-k="${k}">${l}${ui.empSort.k === k ? (ui.empSort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`).join('')}${can('sensitive') ? '<th>เลขผู้เสียภาษี</th>' : ''}<th></th></tr></thead><tbody>
-      ${list.map(e => `<tr><td>${esc(e.id)}</td><td>${esc(C.displayName(e))}</td><td>${esc(e.dept)}</td><td>${TYPE[e.type] || ''}</td><td class="r">${age(e.birthDate)}</td><td class="r">${tenure(e)}</td>
-        <td class="r">${e.type === 'daily' ? money(dailyRateOf(e)) + '/วัน' : money(e.salary)}</td>
-        <td class="r">${money((+e.salary || 0) + (+e.otherIncome || 0))}</td>
-        <td><span class="tag ${isActive(e) ? 'ok' : ''}">${esc(e.status)}</span></td>${can('sensitive') ? `<td>${esc(mask(e.taxId))}</td>` : ''}
-        <td>${can('employees') ? `<button data-act="emp-edit" data-id="${esc(e.id)}">แก้ไข</button>` : ''} <button data-act="emp-hist" data-id="${esc(e.id)}">ประวัติ</button>${can('employees') ? ` <button data-act="emp-del" data-id="${esc(e.id)}" aria-label="ลบ ${esc(C.displayName(e))}">ลบ</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="11">ไม่พบพนักงานตามตัวกรอง</td></tr>'}
+      <div class="scroll"><table class="stack"><thead><tr>${cols.map(([k, l]) => `<th class="${['wage', 'monthly', 'age', 'tenure'].includes(k) ? 'r' : ''}"><button class="th" data-act="emp-sort" data-k="${k}">${l}${ui.empSort.k === k ? (ui.empSort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`).join('')}${showTax ? '<th>เลขผู้เสียภาษี</th>' : ''}<th></th></tr></thead><tbody>
+      ${list.map(e => `<tr><td>${esc(e.id)}</td><td>${esc(C.displayName(e))}</td><td>${esc(e.dept)}</td><td class="nw">${TYPE[e.type] || ''}</td>${ui.empMore ? `<td class="r">${age(e.birthDate)}</td><td class="r nw">${tenure(e)}</td>` : ''}
+        <td class="r nw">${e.type === 'daily' ? money(dailyRateOf(curWage(e))) + '/วัน' : money(curWage(e).salary)}</td>
+        <td class="r nw">${money(curWage(e).salary + curWage(e).otherIncome)}</td>
+        <td><span class="tag ${isActive(e) ? 'ok' : ''}">${esc(e.status)}</span></td>${showTax ? `<td class="nw">${esc(mask(e.taxId))}</td>` : ''}
+        <td class="nw">${can('employees') ? `<button data-act="emp-edit" data-id="${esc(e.id)}">แก้ไข</button>` : ''} <button data-act="emp-hist" data-id="${esc(e.id)}">ประวัติ</button>${can('employees') ? ` <button data-act="emp-del" data-id="${esc(e.id)}" aria-label="ลบ ${esc(C.displayName(e))}">ลบ</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="11">ไม่พบพนักงานตามตัวกรอง</td></tr>'}
       </tbody></table></div>`;
   };
   AFTER.employees = () => {
@@ -929,7 +936,7 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
     const e = empById(id);
     const wh = (e.wageHistory || []).slice().reverse();
     const au = db().audit.filter(a => a.entity === 'employees' && String(a.ids).split(', ').includes(id)).slice(-30).reverse();
-    modal(`ประวัติ ${C.displayName(e)}`, `<h4>ประวัติค่าจ้าง</h4><table><tr><th>มีผล</th><th class="r">เงินเดือน</th><th class="r">รายได้อื่น</th><th class="r">รายวัน</th><th>เหตุผล</th><th>โดย</th></tr>
+    modal(`ประวัติ ${C.displayName(e)}`, `<p>อายุ <b>${age(e.birthDate) || '—'}</b> ปี · อายุงาน <b>${tenure(e) || '—'}</b> · เริ่มงาน ${thDate(e.startDate)}${can('sensitive') ? ` · เลขผู้เสียภาษี ${esc(mask(e.taxId) || '—')}` : ''}</p><h4>ประวัติค่าจ้าง</h4><table><tr><th>มีผล</th><th class="r">เงินเดือน</th><th class="r">รายได้อื่น</th><th class="r">รายวัน</th><th>เหตุผล</th><th>โดย</th></tr>
       ${wh.map(w => `<tr><td>${thDate(w.effectiveFrom)}</td><td class="r">${money(w.salary)}</td><td class="r">${money(w.otherIncome)}</td><td class="r">${money(w.dailyRate)}</td><td>${esc(w.reason)}</td><td>${esc(w.by)}</td></tr>`).join('') || '<tr><td colspan="6">—</td></tr>'}</table>
       <h4>การแก้ไข</h4><ul>${au.map(a => `<li>${new Date(a.at).toLocaleString('th-TH')} · ${esc(a.user)} · ${esc(a.action)}</li>`).join('') || '<li>—</li>'}</ul>`);
   }
@@ -1686,6 +1693,7 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
     'reset-demo': async () => { if (await confirmBox('ล้างข้อมูลในเบราว์เซอร์', 'ข้อมูลทั้งหมดในโหมดตัวอย่างจะถูกแทนที่ด้วยข้อมูลตัวอย่าง')) { for (const c of COLLS) Store.db[c] = []; seedDemo(); Store.db.settings.push(JSON.parse(JSON.stringify(C.DEFAULT_SETTINGS))); Store.save(); rerender(); } }
   };
   const CHG = {
+    'emp-more': el => { ui.empMore = el.checked; localStorage.setItem('mst-emp-more', el.checked ? '1' : '0'); rerender(); },
     'emp-status': el => { const v = el.value; ui.empStatus = el.checked ? [...new Set([...ui.empStatus, v])] : ui.empStatus.filter(x => x !== v); rerender(); },
     'lv-sel': el => { el.checked ? ui.lvSel.add(el.value) : ui.lvSel.delete(el.value); const c = $('#lv-count'); if (c) c.textContent = `เลือก ${ui.lvSel.size} รายการ`; },
     'lv-all': el => { for (const l of leaveList()) el.checked ? ui.lvSel.add(l.id) : ui.lvSel.delete(l.id); rerender(); },
