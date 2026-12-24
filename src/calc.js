@@ -29,7 +29,9 @@
     dayDivisor: 30,            // อัตรารายวันของพนักงานรายเดือน = (เงินเดือน + รายได้ประจำอื่น) / dayDivisor
     hoursPerDay: 8,            // ค่าจ้างต่อชั่วโมง = อัตรารายวัน / hoursPerDay
     freeSundaysPerMonth: 2,    // อาทิตย์ที่ไม่หัก (ชีตเดิม: หัก 2 วันเมื่อมี 4 อาทิตย์, 3 วันเมื่อมี 5)
-    ot: { multiplier: 1, roundStep: 10, roundMode: 'round', minMinutes: 30, blockMinutes: 30 },
+    ot: { multiplier: 1, roundStep: 10, roundMode: 'round', minMinutes: 30, blockMinutes: 30, autoApprove: true },
+    attendance: { dupMinutes: 10, halfDayOutFrom: '12:00', lateHalfDayFrom: '11:00', earlyOutGraceMin: 30, autoLeaveType: 'ลากิจ' },
+    dailyPaidSundays: 2,       // รายวัน: ค่าแรงพิเศษ (วันอาทิตย์) ทุกเดือน
     sso: { enabled: true, ratePct: 5, minBase: 1650, maxBase: 17500, includeOtherIncome: false, prorate: true, roundMode: 'none' },
     welfare: { enabled: false, ratePct: 0 },
     w1: { cutoffDay: 15, pct: 100, roundStep: 1, roundMode: 'floor' },
@@ -51,11 +53,14 @@
     ]
   };
 
+  const ENDED = ['ลาออก', 'เลิกจ้าง', 'ครบกำหนดฝึกงาน', 'สิ้นสุด'];
+  const ACTIVE = ['พนักงานประจำ', 'ทดลองงาน', 'ทำงาน'];
+  const STATUSES = ['พนักงานประจำ', 'ทดลองงาน', 'ลาออก', 'เลิกจ้าง', 'ครบกำหนดฝึกงาน', 'พักงาน'];
   const ITEM_CODES = {
     earning: [
       { code: 'ot_hours', name: 'OT (ชั่วโมง)', unit: 'hours' },
       { code: 'ot', name: 'OT (จำนวนเงิน)' },
-      { code: 'commission', name: 'คอมมิชชัน' },
+      { code: 'commission', name: 'คอมมิชชั่น/สวัสดิการ' },
       { code: 'bonus', name: 'โบนัส' },
       { code: 'allowance', name: 'เบี้ยเลี้ยง' },
       { code: 'other_income', name: 'รายได้อื่น' }
@@ -69,6 +74,7 @@
       { code: 'water', name: 'ค่าน้ำ' },
       { code: 'electric', name: 'ค่าไฟ' },
       { code: 'late', name: 'มาสาย' },
+      { code: 'tax', name: 'ภาษีหัก ณ ที่จ่าย' },
       { code: 'other', name: 'หักอื่นๆ' }
     ]
   };
@@ -132,24 +138,61 @@
     for (const [id, g] of groups) {
       const s = settingsFor(settingsVersions, g.date);
       const grp = s.groups.find(x => x.id === g.emp.group) || s.groups[0];
-      // ตัดสแกนซ้ำภายใน 2 นาที
+      // สแกนซ้ำ (ห่างกันไม่เกิน dupMinutes) ใช้เวลาแรกสุด
+      const dupMin = s.attendance.dupMinutes;
       const mins = [...new Set(g.times)].map(toMin).sort((a, b) => a - b)
-        .filter((m, i, arr) => i === 0 || m - arr[i - 1] > 2);
-      const rec = { id, empId: g.emp.id, date: g.date, punches: mins.map(fromMin), source: 'scan', flags: [] };
+        .filter((m, i, arr) => i === 0 || m - arr[i - 1] > dupMin);
+      const rec = { id, empId: g.emp.id, date: g.date, punches: mins.map(fromMin), source: 'scan', flags: [], notes: [] };
+      // 4 ครั้ง: เข้า / พัก / เข้าหลังพัก / ออก
+      const n = mins.length;
+      const A = s.attendance, near = (a, b) => b - a <= grp.lunchMin + 30;
+      // ลืมสแกนเข้า: สแกนครั้งเดียวหลัง 12:00 หรือ 3 ครั้งที่ 2 ครั้งแรกเป็นช่วงพักหลังเวลาลาครึ่งวัน
+      const forgotIn = (n === 1 && mins[0] >= toMin(A.halfDayOutFrom)) || (n === 3 && mins[0] >= toMin(A.lateHalfDayFrom) && near(mins[0], mins[1]) && !near(mins[1], mins[2]));
+      if (forgotIn) {
+        rec.flags.push('missing_in');
+        rec.out = fromMin(mins[n - 1]);
+        if (n === 3) { rec.breakOut = fromMin(mins[0]); rec.breakIn = fromMin(mins[1]); rec.lunchMin = mins[1] - mins[0]; }
+        rec.lateMin = 0;
+        const after = mins[n - 1] - toMin(grp.end);
+        rec.otSuggested = after >= s.ot.minMinutes ? Math.floor(after / s.ot.blockMinutes) * s.ot.blockMinutes / 60 : 0;
+        rec.otApproved = s.ot.autoApprove ? rec.otSuggested : null;
+        rec.dayFraction = 1;
+        if (dow(g.date) === 0) rec.flags.push('sunday');
+        if (existingKeys.has(id)) rec.duplicateOfExisting = true;
+        errors.push({ type: 'missing_in', empId: rec.empId, date: rec.date, msg: 'ไม่มีเวลาเข้างาน (ลืมสแกนเข้า?)' });
+        records.push(rec);
+        continue;
+      }
       rec.in = fromMin(mins[0]);
-      if (mins.length >= 2) rec.out = fromMin(mins[mins.length - 1]); else rec.flags.push('missing_out');
-      if (mins.length === 3) rec.flags.push('odd_punches');
-      if (mins.length >= 4) rec.lunchMin = mins[2] - mins[1];
+      // 3 ครั้งที่ครั้งที่ 3 อยู่ช่วงพัก (ห่างจากครั้งที่ 2 ไม่เกินเวลาพัก + 30 นาที) = ลืมสแกนออก
+      const forgotOut = n === 3 && near(mins[1], mins[2]);
+      if (n >= 2 && !forgotOut) rec.out = fromMin(mins[n - 1]); else rec.flags.push('missing_out');
+      if (n >= 3) rec.breakOut = fromMin(mins[1]);
+      if (n >= 4 || forgotOut) { rec.breakIn = fromMin(mins[2]); rec.lunchMin = mins[2] - mins[1]; }
+      if (n === 3 && !forgotOut) rec.flags.push('odd_punches');
+      if (n > 4) rec.notes.push(`สแกน ${n} ครั้ง (ใช้ครั้งแรก/2/3/สุดท้าย)`);
+      if (rec.lunchMin > grp.lunchMin) rec.notes.push(`พักเกิน ${rec.lunchMin - grp.lunchMin} นาที`);
+      // ครึ่งวัน / เต็มวัน
+      const inM = mins[0], outM = rec.out ? toMin(rec.out) : null;
+      let leave = 0, needsCheck = false; const why = [];
+      if (outM != null && outM < toMin(grp.end) - (A.earlyOutGraceMin || 0)) {
+        if (outM >= toMin(A.halfDayOutFrom)) { leave += 0.5; why.push(`ออก ${fromMin(outM)} ก่อนเวลาเลิกงาน = ลาครึ่งวัน`); }
+        else { leave += 1; why.push(`ออก ${fromMin(outM)} ก่อน ${A.halfDayOutFrom} = ลาเต็มวัน`); }
+      } else if (outM != null && outM < toMin(grp.end)) rec.notes.push(`ออกก่อนเวลา ${toMin(grp.end) - outM} นาที`);
+      if (inM >= toMin(A.lateHalfDayFrom)) { leave += 0.5; needsCheck = true; why.push(`เข้า ${fromMin(inM)} หลัง ${A.lateHalfDayFrom} = ลาครึ่งวัน (เทียบใบลา)`); }
+      leave = Math.min(1, leave);
+      if (leave) rec.autoLeave = { days: leave, needsCheck, reason: why.join(' · ') };
+      rec.dayFraction = Math.max(0, 1 - leave);
       const lateLimit = toMin(grp.checkinTo) + (s.late.graceMinutes || 0);
-      rec.lateMin = Math.max(0, mins[0] - lateLimit);
-      if (rec.out) {
-        const after = toMin(rec.out) - toMin(grp.end);
+      rec.lateMin = inM >= toMin(A.lateHalfDayFrom) ? 0 : Math.max(0, inM - lateLimit);
+      if (outM != null) {
+        const after = outM - toMin(grp.end);
         rec.otSuggested = after >= s.ot.minMinutes ? Math.floor(after / s.ot.blockMinutes) * s.ot.blockMinutes / 60 : 0;
       } else rec.otSuggested = 0;
-      rec.otApproved = null;
+      rec.otApproved = s.ot.autoApprove ? rec.otSuggested : null;
       if (dow(g.date) === 0) rec.flags.push('sunday');
       if (existingKeys.has(id)) rec.duplicateOfExisting = true;
-      for (const f of rec.flags) if (f !== 'sunday') errors.push({ type: f, empId: rec.empId, date: rec.date, msg: f === 'missing_out' ? 'มีสแกนครั้งเดียว (ไม่มีเวลาออก)' : 'จำนวนสแกนเป็นเลขคี่ (ตรวจเวลาพัก)' });
+      for (const f of rec.flags) if (f !== 'sunday') errors.push({ type: f, empId: rec.empId, date: rec.date, msg: f === 'missing_out' ? 'ไม่มีเวลาออก (ลืมสแกนออก?)' : 'สแกน 3 ครั้ง (ขาดเวลาพักหรือเข้าหลังพัก)' });
       records.push(rec);
     }
     records.sort((a, b) => a.id.localeCompare(b.id));
@@ -179,6 +222,7 @@
       const empStart = e.startDate || '1900-01-01', empEnd = e.endDate || '9999-12-31';
       if (empStart > end || empEnd < start) continue;
       if (e.status === 'พักงาน') continue;
+      if (ENDED.includes(e.status) && !e.endDate) continue; // สิ้นสุดแล้วแต่ไม่มีวันที่สิ้นสุด
       const inEmp = d => d >= empStart && d <= empEnd;
       const warn = [];
       const leaves = (ctx.leaves || []).filter(l => l.empId === e.id && l.date >= start && l.date <= end && l.status === 'approved');
@@ -236,7 +280,9 @@
       const W2items = okItems.filter(i => i.period !== 'W1' && i.code !== 'ot_hours');
 
       if (e.type === 'daily') {
-        rate = Number(e.dailyRate) || 0;
+        // ค่าแรงต่อวัน = (ค่าแรงพื้นฐาน + รายรับอื่นๆ) / 30
+        const mb = (Number(e.salary) || 0) + (Number(e.otherIncome) || 0);
+        rate = mb > 0 ? mb / s.dayDivisor : (Number(e.dailyRate) || 0);
         row.rate = rate;
         if (!att.length) warn.push('ไม่มีข้อมูลลงเวลาในเดือนนี้ — ค่าแรงรายวันจะเป็น 0');
         const counted = { W1: 0, W2: 0 }, paidHol = { W1: 0, W2: 0 };
@@ -258,7 +304,11 @@
           tgt.earnings.push({ code: 'wage', name: `ค่าแรง ${fmtN(d)} วัน × ${fmtN(rate)}`, amount: rate * d });
           tgt.paidDays = d;
         }
-        base = rate * (row.w1.paidDays + row.w2.paidDays);
+        // ค่าแรงพิเศษวันอาทิตย์ทุกเดือน
+        if (s.dailyPaidSundays && row.days.worked > 0) {
+          row.w2.earnings.push({ code: 'sunday_pay', name: `ค่าแรงวันอาทิตย์ ${s.dailyPaidSundays} วัน × ${fmtN(rate)}`, amount: rate * s.dailyPaidSundays });
+        }
+        base = rate * (row.w1.paidDays + row.w2.paidDays) + (row.days.worked > 0 ? rate * (s.dailyPaidSundays || 0) : 0);
         ssoWageFull = base;
       } else {
         const salary = Number(e.salary) || 0, other = Number(e.otherIncome) || 0;
@@ -291,12 +341,15 @@
         if (other) row.w2.earnings.push({ code: 'other_fixed', name: 'รายได้ประจำอื่น', amount: other });
         const D = row.w2.deductions;
         D.push({ code: 'paid_w1', name: 'จ่ายแล้วงวดวันที่ 15', amount: w1Salary });
-        if (outside.length) D.push({ code: 'not_employed', name: `ไม่อยู่ในช่วงจ้าง ${outside.length} วัน`, amount: rate * outside.length });
+        // เริ่มงาน/ลาออกไม่เต็มเดือน: (เงินเดือน ÷ 30) × วันที่เป็นลูกจ้างจริง
+        const employed = dim - outside.length;
+        const notEmp = outside.length ? Math.max(0, base - rate * employed) : 0;
+        if (notEmp > 0) D.push({ code: 'not_employed', name: `เป็นลูกจ้าง ${employed} วัน (${fmtN(rate)} × ${employed})`, amount: notEmp });
         if (leaveDeduct) D.push({ code: 'leave', name: `หักลา ${fmtN(leaveDeduct)} วัน`, amount: rate * leaveDeduct });
         if (holDeduct.length) D.push({ code: 'holiday', name: `หักวันหยุดร้าน ${holDeduct.length} วัน`, amount: rate * holDeduct.length });
         if (sunDeduct) D.push({ code: 'sunday', name: `หักวันอาทิตย์ ${sunDeduct} วัน (${sundaysEmp.length} อาทิตย์ − ${s.freeSundaysPerMonth})`, amount: Math.round(rate * sunDeduct) });
         if (absDeduct) D.push({ code: 'absent', name: `ขาดงาน ${absDeduct} วัน`, amount: rate * absDeduct });
-        unpaidDays = outside.length + leaveDeduct + holDeduct.length + sunDeduct + absDeduct;
+        unpaidDays = (outside.length ? Math.max(0, s.dayDivisor - employed) : 0) + leaveDeduct + holDeduct.length + sunDeduct + absDeduct;
         const ssoBase = s.sso.includeOtherIncome ? base : salary;
         const prorate = e.ssoProrate === undefined || e.ssoProrate === '' ? s.sso.prorate : !!e.ssoProrate;
         ssoWageFull = prorate ? ssoBase * (s.dayDivisor - unpaidDays) / s.dayDivisor : ssoBase;
@@ -361,11 +414,13 @@
   function parseCSV(text) {
     const rows = []; let row = [], cur = '', q = false;
     text = text.replace(/^\uFEFF/, '');
+    const first = text.slice(0, text.search(/\r?\n|$/));
+    const sep = (first.match(/\t/g) || []).length > (first.match(/,/g) || []).length ? '\t' : ',';
     for (let i = 0; i < text.length; i++) {
       const c = text[i];
       if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
       else if (c === '"') q = true;
-      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === sep) { row.push(cur); cur = ''; }
       else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
       else cur += c;
     }
@@ -390,6 +445,6 @@
     return null;
   }
 
-  const api = { DEFAULT_SETTINGS, ITEM_CODES, itemName, settingsFor, paydays, buildAttendance, compute, roundTo, parseCSV, toCSV, normDateTime, daysInMonth, ymd, dow, displayName, wageAt, todayStr, deepMerge };
+  const api = { ENDED, ACTIVE, STATUSES, DEFAULT_SETTINGS, ITEM_CODES, itemName, settingsFor, paydays, buildAttendance, compute, roundTo, parseCSV, toCSV, normDateTime, daysInMonth, ymd, dow, displayName, wageAt, todayStr, deepMerge };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PayrollCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

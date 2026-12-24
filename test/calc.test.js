@@ -89,5 +89,46 @@ t('แปลงรูปแบบวันที่จากเครื่อ�
   assert.strictEqual(C.normDateTime('2026/06/01', '7:42:00'), '2026-06-01 07:42');
 });
 
+console.log('กติกาฉบับแก้ไข (ธ.ค. 2026)');
+t('รายวัน: ค่าแรงต่อวัน = (ค่าแรงพื้นฐาน + รายรับอื่น) / 30, จ่ายตามวันมาจริง + พิเศษ 2 วัน', () => {
+  const d = { id: 'D2', firstName: 'ฝึกงาน', type: 'daily', salary: 7500, otherIncome: 0, group: 'tech', startDate: '2020-01-01', status: 'ทดลองงาน' };
+  const att = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-16'].map(x => ({ id: 'D2|' + x, empId: 'D2', date: x, in: '07:40', out: '17:30', lateMin: 0, flags: [], dayFraction: 1 }));
+  att[2].dayFraction = 0.5;
+  const r = C.compute({ year: 2026, month: 11, employees: [d], leaves: [], items: [], holidays: [], attendance: att }).rows[0];
+  assert.strictEqual(r.rate, 250);
+  assert.strictEqual(r.w1.earnings[0].amount, 250 * 2.5);
+  assert.strictEqual(r.w2.earnings.find(x => x.code === 'sunday_pay').amount, 500);
+});
+t('รายเดือน: เริ่มงานกลางเดือน 31 วัน = (ฐาน ÷ 30) × วันที่เป็นลูกจ้าง', () => {
+  const e = { id: 'M1', firstName: 'ใหม่', type: 'monthly', salary: 15000, otherIncome: 0, group: 'office', startDate: '2026-12-11', status: 'ทดลองงาน' };
+  const r = C.compute({ year: 2026, month: 12, employees: [e], leaves: [], items: [], holidays: [], attendance: [], settings: [Object.assign({}, C.DEFAULT_SETTINGS, { sso: Object.assign({}, C.DEFAULT_SETTINGS.sso, { enabled: false }) })] }).rows[0];
+  // 11–31 ธ.ค. = 21 วัน → 500 × 21 = 10,500
+  assert.strictEqual(r.w1.net + r.w2.net, 10500);
+});
+t('พนักงานสถานะลาออกที่ไม่มีวันที่สิ้นสุด ไม่ถูกคำนวณ', () => {
+  const e = { id: 'X1', firstName: 'ออก', type: 'monthly', salary: 10000, startDate: '2020-01-01', status: 'ลาออก' };
+  assert.strictEqual(C.compute({ year: 2026, month: 11, employees: [e], leaves: [], items: [], holidays: [], attendance: [] }).rows.length, 0);
+});
+t('สแกน 4 ครั้ง + สแกนซ้ำใช้เวลาแรกสุด + OT อนุมัติอัตโนมัติ', () => {
+  const p = ['07:31', '07:33', '12:01', '12:02', '12:44', '18:35'].map(x => ({ scanId: '8', dateTime: '2026-11-02 ' + x }));
+  const r = C.buildAttendance(p, [{ id: 'E8', scanId: '8', group: 'tech' }], [C.DEFAULT_SETTINGS], []).records[0];
+  assert.deepStrictEqual([r.in, r.breakOut, r.breakIn, r.out], ['07:31', '12:01', '12:44', '18:35']);
+  assert.strictEqual(r.lunchMin, 43); assert.strictEqual(r.otApproved, 1); assert.strictEqual(r.lateMin, 0);
+});
+t('ครึ่งวัน/เต็มวัน: ออกหลัง 12:00 = ลาครึ่งวัน, ออกก่อน 12:00 = ลาเต็มวัน, เข้าหลัง 11:00 = ลาครึ่งวัน (ต้องเทียบใบลา)', () => {
+  const emp = [{ id: 'E1', scanId: '1', group: 'office' }];
+  const one = (a, b) => C.buildAttendance([{ scanId: '1', dateTime: '2026-11-02 ' + a }, { scanId: '1', dateTime: '2026-11-02 ' + b }], emp, [C.DEFAULT_SETTINGS], []).records[0];
+  const h = one('08:00', '13:05'); assert.strictEqual(h.autoLeave.days, 0.5); assert.strictEqual(h.autoLeave.needsCheck, false); assert.strictEqual(h.dayFraction, 0.5);
+  const f = one('08:00', '10:30'); assert.strictEqual(f.autoLeave.days, 1); assert.strictEqual(f.dayFraction, 0);
+  const l = one('11:20', '17:30'); assert.strictEqual(l.autoLeave.days, 0.5); assert.ok(l.autoLeave.needsCheck); assert.strictEqual(l.lateMin, 0);
+  const s = one('08:12', '17:31'); const g = one('08:00', '17:10'); assert.ok(!g.autoLeave); assert.ok(!s.autoLeave); assert.strictEqual(s.lateMin, 7);
+});
+t('อ่านไฟล์เครื่องสแกน GLG (คั่นด้วย tab)', () => {
+  const txt = 'No\tTMNo\tEnNo\tName\tINOUT\tMode\tDateTime\r\n1\t1\t17\t\t0\t1\t2026/10/31 07:26:49\r\n2\t1\t19\t\t0\t1\t2026/10/31 07:29:14\r\n';
+  const rows = C.parseCSV(txt);
+  assert.deepStrictEqual(rows[0].slice(2, 3), ['EnNo']);
+  assert.strictEqual(C.normDateTime(rows[1][6]), '2026-10-31 07:26');
+});
+
 console.log(`\n${pass} ผ่าน, ${fail} ไม่ผ่าน`);
 process.exit(fail ? 1 : 0);
