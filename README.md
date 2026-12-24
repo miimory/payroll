@@ -27,7 +27,7 @@ npm run build   # รวมไฟล์ src → dist/index.html และ apps-s
 2. คัดลอก `apps-script/Code.gs` ไปแทนไฟล์ `Code.gs`
 3. **+ → HTML** ตั้งชื่อ `Index` แล้ววางเนื้อหา `apps-script/Index.html`
 4. Project Settings → เปิด "Show appsscript.json" แล้ววาง `apps-script/appsscript.json`
-5. (ถ้าใช้โฟลเดอร์อื่น) Project Settings → Script Properties เพิ่ม `FOLDER_ID` = รหัสโฟลเดอร์
+5. ไม่ต้องตั้งค่าอะไรถ้าใช้โฟลเดอร์เงินเดือนเดิม (`1XGDF187Pg1HM9fI1paBzPwDHE6AKCL5_`) ถ้าจะใช้โฟลเดอร์อื่น: Project Settings → Script Properties เพิ่ม `FOLDER_ID` แล้วใส่รหัสจริงจากลิงก์โฟลเดอร์ (ส่วนหลัง `/folders/`) หรือวางลิงก์ทั้งลิงก์ก็ได้
 6. **Deploy → New deployment → Web app** · Execute as: *Me* · Who has access: *Only myself* → อนุญาตสิทธิ์ Drive/Sheets
 7. เปิด URL ของ Web app ครั้งแรก ระบบจะสร้าง "MST Payroll App DB" ในโฟลเดอร์ แล้วเริ่มใช้งานได้
 

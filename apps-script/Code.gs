@@ -22,7 +22,16 @@ function doGet() {
 }
 
 function props_() { return PropertiesService.getScriptProperties(); }
-function folder_() { return DriveApp.getFolderById(props_().getProperty('FOLDER_ID') || DEFAULT_FOLDER_ID); }
+function folder_() {
+  // รับได้ทั้งรหัสโฟลเดอร์และลิงก์ drive.google.com/drive/folders/...
+  const raw = String(props_().getProperty('FOLDER_ID') || '').trim();
+  const m = raw.match(/[-\w]{25,}/);
+  const id = m ? m[0] : DEFAULT_FOLDER_ID;
+  try { return DriveApp.getFolderById(id); }
+  catch (e) {
+    throw new Error('เปิดโฟลเดอร์ Drive ไม่ได้ (FOLDER_ID = "' + raw + '") — ลบ Script Property FOLDER_ID เพื่อใช้โฟลเดอร์เริ่มต้น หรือใส่รหัสโฟลเดอร์จริง เช่น ' + DEFAULT_FOLDER_ID);
+  }
+}
 
 function db_() {
   const id = props_().getProperty('DB_ID');
