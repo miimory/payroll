@@ -408,6 +408,49 @@
     return h.length ? h[h.length - 1] : null;
   }
 
+  // ตาราง "ฐานเงินเดือน" รายเดือน: รหัสพนักงาน + คู่คอลัมน์ "MM/YY ค่าแรงพื้นฐาน", "MM/YY เบี้ยเลี้ยง"
+  // คืนรายการเปลี่ยนแปลง (เฉพาะเดือนที่ค่าเปลี่ยนหรือกลับมาทำงานหลังช่องว่าง) ต่อพนักงาน
+  function parseWageGrid(rows) {
+    const norm = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    const hi = rows.findIndex(r => r.some(c => /รหัส\s*พนักงาน/.test(norm(c))));
+    if (hi < 0) return { error: 'ไม่พบหัวคอลัมน์ "รหัสพนักงาน"' };
+    const idCol = rows[hi].findIndex(c => /รหัส\s*พนักงาน/.test(norm(c)));
+    // หัวตารางอาจแยก 2 แถว (เดือน / ค่าแรงพื้นฐาน-เบี้ยเลี้ยง)
+    const sub = rows[hi + 1] && !norm(rows[hi + 1][idCol]) && rows[hi + 1].some(c => /เบี้ย|ค่าแรง|ฐาน/.test(norm(c))) ? rows[hi + 1] : null;
+    const width = Math.max(rows[hi].length, sub ? sub.length : 0);
+    const H = Array.from({ length: width }, (_, i) => norm((hi > 0 ? rows[hi - 1][i] || '' : '') + ' ' + (rows[hi][i] || '') + ' ' + (sub ? sub[i] || '' : '')));
+    const nameCol = rows[hi].findIndex(c => /ชื่อ/.test(norm(c)));
+    const cols = []; let lastYm = null;
+    H.forEach((h, i) => {
+      const m = h.match(/(\d{1,2})\s*\/\s*(\d{2,4})/);
+      if (m) { let y = +m[2]; if (y < 100) y += y >= 43 ? 2500 : 2000; if (y > 2400) y -= 543; lastYm = `${y}-${String(+m[1]).padStart(2, '0')}`; }
+      if (!lastYm || i === idCol) return;
+      const kind = /เบี้ย|อื่น|allow/i.test(h) ? 'otherIncome' : /ค่าแรง|ฐาน|เงินเดือน|base|salary/i.test(h) ? 'salary' : null;
+      if (kind) cols.push({ i, ym: lastYm, kind });
+    });
+    if (!cols.length) return { error: 'ไม่พบคอลัมน์เดือน เช่น "01/26 ค่าแรงพื้นฐาน" และ "01/26 เบี้ยเลี้ยง"' };
+    const num = v => { const t = norm(v).replace(/,/g, ''); return t === '' || t === '-' ? null : (isNaN(+t) ? null : +t); };
+    const months = [...new Set(cols.map(c => c.ym))].sort();
+    const out = {}, noId = [];
+    for (const r of rows.slice(hi + (sub ? 2 : 1))) {
+      const id = norm(r[idCol]);
+      const vals = {};
+      for (const c of cols) { const v = num(r[c.i]); if (v != null) (vals[c.ym] = vals[c.ym] || {})[c.kind] = v; }
+      if (!Object.keys(vals).length) continue;
+      if (!id) { noId.push(norm(r[nameCol >= 0 ? nameCol : 0]) || '?'); continue; }
+      const ch = []; let prev = null;
+      for (const ym of months) {
+        const v = vals[ym];
+        if (!v || v.salary == null) { prev = null; continue; }   // ไม่ได้เป็นลูกจ้างเดือนนั้น
+        const cur = { effectiveFrom: ym + '-01', salary: v.salary, otherIncome: v.otherIncome || 0 };
+        if (!prev || prev.salary !== cur.salary || prev.otherIncome !== cur.otherIncome) ch.push(cur);
+        prev = cur;
+      }
+      if (ch.length) out[id] = { changes: ch, firstYm: months.find(m => vals[m] && vals[m].salary != null), lastYm: [...months].reverse().find(m => vals[m] && vals[m].salary != null) };
+    }
+    return { months, byEmp: out, noId };
+  }
+
   function displayName(e) {
     return (e.nickname ? e.nickname + '-' : '') + [e.firstName, e.lastName].filter(x => x && x !== '-').join(' ');
   }
@@ -449,6 +492,6 @@
     return null;
   }
 
-  const api = { ENDED, ACTIVE, STATUSES, DEFAULT_SETTINGS, ITEM_CODES, itemName, settingsFor, paydays, buildAttendance, compute, roundTo, parseCSV, toCSV, normDateTime, daysInMonth, ymd, dow, displayName, wageAt, todayStr, deepMerge };
+  const api = { ENDED, ACTIVE, STATUSES, DEFAULT_SETTINGS, ITEM_CODES, itemName, settingsFor, paydays, buildAttendance, compute, roundTo, parseCSV, toCSV, normDateTime, daysInMonth, ymd, dow, displayName, wageAt, parseWageGrid, todayStr, deepMerge };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PayrollCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

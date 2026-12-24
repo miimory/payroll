@@ -125,6 +125,25 @@ t('ค่าแรงพื้นฐานใช้คิดประกัน�
   const paid = (days.length + 2) * 300, fixed = paid * 6000 / 9000;
   assert.strictEqual(r2.w2.deductions.find(x => x.code === 'sso').amount, Math.min(Math.max(fixed, 1650), 17500) * 0.05);
 });
+t('นำเข้าตารางฐานเงินเดือนรายเดือน: เก็บเฉพาะเดือนที่เปลี่ยน, ช่องว่าง = ไม่ได้เป็นลูกจ้าง', () => {
+  const H = ['ชื่อเล่น-ชื่อจริง', 'รหัสพนักงาน', 'ชื่อ'];
+  for (let m = 1; m <= 4; m++) H.push(`"0${m}/26\nค่าแรง\nพื้นฐาน"`, `"0${m}/26\nเบี้ยเลี้ยง"`);
+  const csv = ['1,2,3,5,7,8,10,11,13,14,16', H.join(','),
+    'เอ-สมมุติ,T100,สมมุติ,"11,400","4,200","11,400","4,200","11,400","5,200","11,400","5,200"',
+    'บี-ทดสอบ,T101,ทดสอบ,"10,000","1,000","10,000","1,000",,,',
+    'ซี-กลับมา,T102,กลับมา,"9,000",0,,,"9,000","1,500","9,000","1,500"',
+    'ดี-ไม่มีรหัส,,ไม่มีรหัส,"10,000",0,,,,,'].join('\n');
+  const g = C.parseWageGrid(C.parseCSV(csv));
+  assert.deepStrictEqual(g.months, ['2026-01', '2026-02', '2026-03', '2026-04']);
+  assert.deepStrictEqual(g.byEmp.T100.changes.map(x => [x.effectiveFrom, x.salary, x.otherIncome]), [['2026-01-01', 11400, 4200], ['2026-03-01', 11400, 5200]]);
+  assert.strictEqual(g.byEmp.T101.changes.length, 1); assert.strictEqual(g.byEmp.T101.lastYm, '2026-02');
+  assert.deepStrictEqual(g.byEmp.T102.changes.map(x => x.effectiveFrom), ['2026-01-01', '2026-03-01']);
+  assert.deepStrictEqual(g.noId, ['ดี-ไม่มีรหัส']);
+  // หัวตาราง 2 แถว + เดือนแบบเซลล์ผสาน + ปี พ.ศ.
+  const g2 = C.parseWageGrid(C.parseCSV('\tรหัสพนักงาน\t01/69\t\t02/69\t\n\t\tค่าแรงพื้นฐาน\tเบี้ยเลี้ยง\tค่าแรงพื้นฐาน\tเบี้ยเลี้ยง\nx\tT9\t10000\t2000\t10000\t3000'));
+  assert.ok(!g2.error, g2.error);
+  assert.deepStrictEqual(g2.byEmp.T9 && g2.byEmp.T9.changes.map(x => [x.effectiveFrom, x.otherIncome]), [['2026-01-01', 2000], ['2026-02-01', 3000]]);
+});
 t('พนักงานสถานะลาออกที่ไม่มีวันที่สิ้นสุด ไม่ถูกคำนวณ', () => {
   const e = { id: 'X1', firstName: 'ออก', type: 'monthly', salary: 10000, startDate: '2020-01-01', status: 'ลาออก' };
   assert.strictEqual(C.compute({ year: 2026, month: 11, employees: [e], leaves: [], items: [], holidays: [], attendance: [] }).rows.length, 0);

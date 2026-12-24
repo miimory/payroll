@@ -717,9 +717,9 @@
     rows.sort((a, b) => (b.w.effectiveFrom || '').localeCompare(a.w.effectiveFrom || '') || String(a.e.id).localeCompare(String(b.e.id)));
     const list = rows.filter(r => !ui.wageEmp || r.e.id === ui.wageEmp);
     const prev = (e, w) => { const h = (e.wageHistory || []).filter(x => x.effectiveFrom < w.effectiveFrom).sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom)); return h[h.length - 1]; };
-    return `<div class="bar"><select id="wage-emp" aria-label="พนักงาน">${empOptions(true).map(([v, l]) => `<option value="${esc(v)}" ${v === (ui.wageEmp || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>${can('employees') ? '<button class="primary" data-act="wage-adjust">+ ปรับเงินเดือน</button>' : ''}<button data-act="wage-csv">ส่งออก CSV</button></div>
+    return `<div class="bar"><select id="wage-emp" aria-label="พนักงาน">${empOptions(true).map(([v, l]) => `<option value="${esc(v)}" ${v === (ui.wageEmp || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>${can('employees') ? '<button class="primary" data-act="wage-adjust">+ ปรับเงินเดือน</button><button data-act="wage-import">นำเข้าตารางฐานเงินเดือน</button>' : ''}<button data-act="wage-csv">ส่งออก CSV</button></div>
       <p class="muted small">การปรับมีผลตั้งแต่เดือนของ "วันที่มีผล" งวดที่อนุมัติแล้วไม่เปลี่ยน</p>
-      <div class="scroll"><table class="stack"><thead><tr><th>มีผลตั้งแต่</th><th>พนักงาน</th><th class="r">ค่าแรงพื้นฐาน</th><th class="r">รายรับอื่นๆ</th><th class="r">รวม/เดือน</th><th class="r">เปลี่ยนแปลง</th><th>เหตุผล</th><th>โดย</th></tr></thead><tbody>
+      <div class="scroll"><table class="stack"><thead><tr><th>มีผลตั้งแต่</th><th>พนักงาน</th><th class="r">ค่าแรงพื้นฐาน</th><th class="r">เบี้ยเลี้ยง/รายรับอื่นๆ</th><th class="r">รวม/เดือน</th><th class="r">เปลี่ยนแปลง</th><th>เหตุผล</th><th>โดย</th></tr></thead><tbody>
       ${list.map(({ e, w }) => { const p = prev(e, w); const tot = (+w.salary || 0) + (+w.otherIncome || 0), ptot = p ? (+p.salary || 0) + (+p.otherIncome || 0) : null; const d = ptot == null ? null : tot - ptot;
         return `<tr><td>${thDate(w.effectiveFrom)}</td><td>${esc(e.id)} ${esc(C.displayName(e))}</td><td class="r">${money(w.salary)}</td><td class="r">${money(w.otherIncome)}</td><td class="r"><b>${money(tot)}</b></td>
         <td class="r">${d == null ? '<span class="muted">เริ่มต้น</span>' : `<span class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : ''}${money(d)}${ptot ? ` (${d > 0 ? '+' : ''}${(d / ptot * 100).toFixed(1)}%)` : ''}</span>`}</td><td>${esc(w.reason)}</td><td class="small">${esc(w.by)}</td></tr>`; }).join('') || '<tr><td colspan="8">ยังไม่มีประวัติ</td></tr>'}
@@ -741,6 +741,42 @@
     if (f.effectiveFrom <= today()) { e.salary = Number(f.salary); e.otherIncome = Number(f.otherIncome) || 0; }
     await Store.put('employees', e, `ปรับเงินเดือน ${e.id} เป็น ${f.salary} + ${f.otherIncome || 0} มีผล ${f.effectiveFrom}: ${f.reason}`);
     toast('บันทึกการปรับเงินเดือนแล้ว'); rerender();
+  }
+
+  // นำเข้าตาราง "ฐานเงินเดือน" (รหัสพนักงาน + MM/YY ค่าแรงพื้นฐาน / เบี้ยเลี้ยง)
+  async function importWages() {
+    const r = await modal('นำเข้าตารางฐานเงินเดือน', `<p class="muted">ในชีต "ฐานเงินเดือน" เลือกตั้งแต่แถวหัวตาราง (ที่มี "รหัสพนักงาน" และ "01/26 ค่าแรงพื้นฐาน", "01/26 เบี้ยเลี้ยง") ถึงแถวสุดท้าย กด Copy แล้ววางในช่องนี้ หรือเลือกไฟล์ CSV (ไฟล์ → ดาวน์โหลด → CSV) · ช่องว่าง = ไม่ได้เป็นลูกจ้างเดือนนั้น</p>
+      <textarea id="wg-text" rows="6" style="width:100%" placeholder="วางข้อมูลจาก Google Sheets ที่นี่"></textarea><p><input type="file" id="wg-file" accept=".csv,.tsv,.txt,text/csv"></p>`, [['cancel', 'ยกเลิก'], ['ok', 'ตรวจสอบ', 'primary']]);
+    if (r.value !== 'ok') return;
+    const file = r.form.querySelector('#wg-file').files[0];
+    const text = file ? await file.text() : r.form.querySelector('#wg-text').value;
+    if (!text.trim()) return toast('ไม่มีข้อมูล', true);
+    const g = C.parseWageGrid(C.parseCSV(text));
+    if (g.error) return toast(g.error, true);
+    const ids = Object.keys(g.byEmp), found = ids.filter(id => empById(id)), missing = ids.filter(id => !empById(id));
+    const nCh = found.reduce((n, id) => n + g.byEmp[id].changes.length, 0);
+    const reason = 'นำเข้าจากตารางฐานเงินเดือน';
+    const c = await modal('ยืนยันนำเข้าประวัติเงินเดือน', `<ul>
+      <li>เดือน ${esc(thMonth(g.months[0]))} – ${esc(thMonth(g.months[g.months.length - 1]))}</li>
+      <li>พบพนักงานในระบบ ${found.length} คน · ${nCh} รายการเปลี่ยนแปลง (บันทึกเฉพาะเดือนที่ค่าแรงหรือเบี้ยเลี้ยงเปลี่ยน)</li>
+      ${missing.length ? `<li class="hot">ไม่พบรหัสในระบบ ${missing.length} รหัส (ข้าม): ${esc(missing.join(', '))} — เพิ่มพนักงานก่อนแล้วนำเข้าอีกครั้ง</li>` : ''}
+      ${g.noId.length ? `<li class="hot">ไม่มีรหัสพนักงาน ${g.noId.length} แถว (ข้าม): ${esc(g.noId.join(', '))}</li>` : ''}
+      <li>ประวัติเดิมในช่วงเดือนเดียวกันจะถูกแทนที่ · งวดที่อนุมัติแล้วไม่เปลี่ยน</li></ul>`, [['cancel', 'ยกเลิก'], ['ok', 'นำเข้า', 'primary']]);
+    if (c.value !== 'ok' || !found.length) return;
+    const first = g.months[0] + '-01', last = g.months[g.months.length - 1] + '-31', at = new Date().toISOString();
+    const recs = found.map(id => {
+      const e = Object.assign({}, empById(id));
+      e.wageHistory = (e.wageHistory || []).filter(w => !(w.effectiveFrom >= first && w.effectiveFrom <= last));
+      const before = C.wageAt(e, first);
+      const ch = g.byEmp[id].changes.filter((x, i) => !(i === 0 && before && +before.salary === x.salary && +(before.otherIncome || 0) === x.otherIncome))
+        .map(x => Object.assign(x, { dailyRate: 0, reason, by: Store.me.email, at }));
+      e.wageHistory = e.wageHistory.concat(ch);
+      const cur = C.wageAt(e, today());
+      if (cur) { e.salary = cur.salary; e.otherIncome = cur.otherIncome; }
+      return e;
+    });
+    await Store.put('employees', recs, `นำเข้าตารางฐานเงินเดือน ${recs.length} คน ${nCh} รายการ (${g.months[0]}–${g.months[g.months.length - 1]})`);
+    toast(`นำเข้าประวัติเงินเดือน ${recs.length} คนแล้ว`); rerender();
   }
 
   /* ----- ยอดหักรายคน ----- */
@@ -922,7 +958,7 @@
     month: el => { ui.ym = addMonth(ui.ym, Number(el.dataset.k)); rerender(); },
     period: el => { ui.period = el.dataset.p; rerender(); },
     'emp-sort': el => { const k = el.dataset.k; ui.empSort = ui.empSort && ui.empSort.k === k ? { k, dir: -ui.empSort.dir } : { k, dir: 1 }; rerender(); },
-    'lv-bulk': el => bulkLeave(el.dataset.op), 'wage-adjust': adjustWage,
+    'lv-bulk': el => bulkLeave(el.dataset.op), 'wage-adjust': adjustWage, 'wage-import': importWages,
     'wage-csv': () => exportBox('salary-history.csv', C.toCSV([['มีผลตั้งแต่', 'รหัส', 'ชื่อ', 'ค่าแรงพื้นฐาน', 'รายรับอื่นๆ', 'เหตุผล', 'โดย'], ...db().employees.flatMap(e => (e.wageHistory || []).map(w => [w.effectiveFrom, e.id, C.displayName(e), w.salary, w.otherIncome, w.reason, w.by]))])),
     'emp-edit': el => editEmployee(el.dataset.id), 'emp-hist': el => empHistory(el.dataset.id), 'emp-import': importEmployees, 'emp-export': exportEmployees,
     'att-add': () => editAttendance(), 'att-edit': el => editAttendance(el.dataset.id),
