@@ -753,6 +753,14 @@
     if (!text.trim()) return toast('ไม่มีข้อมูล', true);
     const g = C.parseWageGrid(C.parseCSV(text));
     if (g.error) return toast(g.error, true);
+    // แถวที่ไม่มีรหัส: จับคู่ตามชื่อจริง (ต้องตรงกับพนักงานคนเดียว)
+    const byName = label => { const L = label.toLowerCase(); const m = db().employees.filter(e => e.firstName && String(e.firstName).length >= 3 && L.includes(String(e.firstName).toLowerCase())); return m.length === 1 ? m[0] : null; };
+    const matchedByName = [];
+    for (const k of Object.keys(g.byEmp).filter(k => k.startsWith('name:'))) {
+      const e = byName(g.byEmp[k].name);
+      if (e && !g.byEmp[e.id]) { g.byEmp[e.id] = g.byEmp[k]; matchedByName.push(`${g.byEmp[k].name} → ${e.id}`); g.noId = g.noId.filter(n => n !== g.byEmp[k].name); }
+      delete g.byEmp[k];
+    }
     const ids = Object.keys(g.byEmp), found = ids.filter(id => empById(id)), missing = ids.filter(id => !empById(id));
     const nCh = found.reduce((n, id) => n + g.byEmp[id].changes.length, 0);
     const reason = 'นำเข้าจากตารางฐานเงินเดือน';
@@ -760,7 +768,8 @@
       <li>เดือน ${esc(thMonth(g.months[0]))} – ${esc(thMonth(g.months[g.months.length - 1]))}</li>
       <li>พบพนักงานในระบบ ${found.length} คน · ${nCh} รายการเปลี่ยนแปลง (บันทึกเฉพาะเดือนที่ค่าแรงหรือเบี้ยเลี้ยงเปลี่ยน)</li>
       ${missing.length ? `<li class="hot">ไม่พบรหัสในระบบ ${missing.length} รหัส (ข้าม): ${esc(missing.join(', '))} — เพิ่มพนักงานก่อนแล้วนำเข้าอีกครั้ง</li>` : ''}
-      ${g.noId.length ? `<li class="hot">ไม่มีรหัสพนักงาน ${g.noId.length} แถว (ข้าม): ${esc(g.noId.join(', '))}</li>` : ''}
+      ${matchedByName.length ? `<li>ไม่มีรหัสในตาราง แต่จับคู่ตามชื่อได้: ${esc(matchedByName.join(', '))}</li>` : ''}
+      ${g.noId.length ? `<li class="hot">ไม่มีรหัสพนักงาน ${g.noId.length} แถว (ข้าม): ${esc(g.noId.join(', '))} — ใส่รหัสในตาราง หรือเพิ่มพนักงานชื่อเดียวกันในแอปก่อน</li>` : ''}
       <li>ประวัติเดิมในช่วงเดือนเดียวกันจะถูกแทนที่ · งวดที่อนุมัติแล้วไม่เปลี่ยน</li></ul>`, [['cancel', 'ยกเลิก'], ['ok', 'นำเข้า', 'primary']]);
     if (c.value !== 'ok' || !found.length) return;
     const first = g.months[0] + '-01', last = g.months[g.months.length - 1] + '-31', at = new Date().toISOString();

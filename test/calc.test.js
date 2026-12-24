@@ -138,7 +138,7 @@ t('นำเข้าตารางฐานเงินเดือนรา�
   assert.deepStrictEqual(g.byEmp.T100.changes.map(x => [x.effectiveFrom, x.salary, x.otherIncome]), [['2026-01-01', 11400, 4200], ['2026-03-01', 11400, 5200]]);
   assert.strictEqual(g.byEmp.T101.changes.length, 1); assert.strictEqual(g.byEmp.T101.lastYm, '2026-02');
   assert.deepStrictEqual(g.byEmp.T102.changes.map(x => x.effectiveFrom), ['2026-01-01', '2026-03-01']);
-  assert.deepStrictEqual(g.noId, ['ดี-ไม่มีรหัส']);
+  assert.deepStrictEqual(g.noId, ['ดี-ไม่มีรหัส']); assert.strictEqual(g.byEmp['name:ดี-ไม่มีรหัส'].changes[0].salary, 10000);
   // หัวตาราง 2 แถว + เดือนแบบเซลล์ผสาน + ปี พ.ศ.
   const g2 = C.parseWageGrid(C.parseCSV('\tรหัสพนักงาน\t01/69\t\t02/69\t\n\t\tค่าแรงพื้นฐาน\tเบี้ยเลี้ยง\tค่าแรงพื้นฐาน\tเบี้ยเลี้ยง\nx\tT9\t10000\t2000\t10000\t3000'));
   assert.ok(!g2.error, g2.error);

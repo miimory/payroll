@@ -437,7 +437,8 @@
       const vals = {};
       for (const c of cols) { const v = num(r[c.i]); if (v != null) (vals[c.ym] = vals[c.ym] || {})[c.kind] = v; }
       if (!Object.keys(vals).length) continue;
-      if (!id) { noId.push(norm(r[nameCol >= 0 ? nameCol : 0]) || '?'); continue; }
+      const label = norm(r[nameCol >= 0 ? nameCol : 0]) || '?';
+      if (!id) noId.push(label);
       const ch = []; let prev = null;
       for (const ym of months) {
         const v = vals[ym];
@@ -446,7 +447,8 @@
         if (!prev || prev.salary !== cur.salary || prev.otherIncome !== cur.otherIncome) ch.push(cur);
         prev = cur;
       }
-      if (ch.length) out[id] = { changes: ch, firstYm: months.find(m => vals[m] && vals[m].salary != null), lastYm: [...months].reverse().find(m => vals[m] && vals[m].salary != null) };
+      // แถวที่ไม่มีรหัส เก็บไว้ด้วยชื่อ เพื่อให้แอปจับคู่กับพนักงานตามชื่อ
+      if (ch.length) out[id || 'name:' + label] = { name: label, changes: ch, firstYm: months.find(m => vals[m] && vals[m].salary != null), lastYm: [...months].reverse().find(m => vals[m] && vals[m].salary != null) };
     }
     return { months, byEmp: out, noId };
   }
