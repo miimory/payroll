@@ -283,7 +283,7 @@
         <td class="r">${e.type === 'daily' ? money(dailyRateOf(e)) + '/วัน' : money(e.salary)}</td>
         <td class="r">${money((+e.salary || 0) + (+e.otherIncome || 0))}</td>
         <td><span class="tag ${isActive(e) ? 'ok' : ''}">${esc(e.status)}</span></td>${can('sensitive') ? `<td>${esc(mask(e.taxId))}</td>` : ''}
-        <td>${can('employees') ? `<button data-act="emp-edit" data-id="${esc(e.id)}">แก้ไข</button>` : ''} <button data-act="emp-hist" data-id="${esc(e.id)}">ประวัติ</button></td></tr>`).join('') || '<tr><td colspan="11">ไม่พบพนักงานตามตัวกรอง</td></tr>'}
+        <td>${can('employees') ? `<button data-act="emp-edit" data-id="${esc(e.id)}">แก้ไข</button>` : ''} <button data-act="emp-hist" data-id="${esc(e.id)}">ประวัติ</button>${can('employees') ? ` <button data-act="emp-del" data-id="${esc(e.id)}" aria-label="ลบ ${esc(C.displayName(e))}">ลบ</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="11">ไม่พบพนักงานตามตัวกรอง</td></tr>'}
       </tbody></table></div>`;
   };
   AFTER.employees = () => {
@@ -325,6 +325,26 @@
       ${wh.map(w => `<tr><td>${thDate(w.effectiveFrom)}</td><td class="r">${money(w.salary)}</td><td class="r">${money(w.otherIncome)}</td><td class="r">${money(w.dailyRate)}</td><td>${esc(w.reason)}</td><td>${esc(w.by)}</td></tr>`).join('') || '<tr><td colspan="6">—</td></tr>'}</table>
       <h4>การแก้ไข</h4><ul>${au.map(a => `<li>${new Date(a.at).toLocaleString('th-TH')} · ${esc(a.user)} · ${esc(a.action)}</li>`).join('') || '<li>—</li>'}</ul>`);
   }
+  // ลบพนักงาน: ได้เฉพาะคนที่ยังไม่มีข้อมูลลงเวลา ใบลา รายการเงิน หรืองวดที่อนุมัติแล้ว
+  function empRefs(id) {
+    const d = db(), n = (arr, f) => (arr || []).filter(f).length;
+    return { att: n(d.attendance, a => a.empId === id), lv: n(d.leaves, l => l.empId === id), it: n(d.items, i => i.empId === id),
+      pr: n(d.periods, p => p.snapshot && (p.snapshot.rows || []).some(r => r.empId === id)) };
+  }
+  async function deleteEmployee(id) {
+    const e = empById(id); if (!e) return;
+    const r = empRefs(id), name = `${e.id} ${C.displayName(e)}`;
+    if (r.att || r.lv || r.it || r.pr) {
+      const c = await modal('ลบพนักงานไม่ได้', `<p><b>${esc(name)}</b> มีประวัติในระบบแล้ว: ลงเวลา ${r.att} วัน · ใบลา ${r.lv} · รายการเงินได้/หัก ${r.it} · งวดที่อนุมัติแล้ว ${r.pr}</p>
+        <p>เพื่อให้สลิปและรายงานย้อนหลังถูกต้อง ให้เปลี่ยนสถานะเป็น "ลาออก" หรือ "เลิกจ้าง" พร้อมวันที่สิ้นสุดแทน ชื่อจะหายจากรายการปกติ (ติ๊กตัวกรองสถานะเพื่อดูได้)</p>`, [['cancel', 'ปิด'], ['edit', 'เปลี่ยนสถานะ', 'primary']]);
+      if (c.value === 'edit') editEmployee(id);
+      return;
+    }
+    if (!await confirmBox('ลบพนักงาน', `ลบ ${name} ออกจากระบบถาวร? (ยังไม่มีข้อมูลลงเวลา ใบลา หรือเงินเดือน) การลบจะบันทึกไว้ในประวัติการใช้งาน`)) return;
+    await Store.remove('employees', id, `ลบพนักงาน ${name}`);
+    toast('ลบแล้ว'); rerender();
+  }
+
   // นำเข้าพนักงานจาก CSV (หัวคอลัมน์แบบชีต "ข้อมูลพนักงาน" เดิม)
   async function importEmployees() {
     const r = await modal('นำเข้าพนักงานจาก CSV', `<p class="muted">ใช้หัวคอลัมน์แบบชีต "ข้อมูลพนักงาน" เดิม: รหัสพนักงาน, ชื่อ, นามสกุล, ชื่อเล่น, เพศ, ประเภท, แผนก, วันเกิด, วันที่เริ่มงาน, ฐานเงินเดือน*, รายได้อื่นๆ, สถานะ, เลขผู้เสียภาษี, เบอร์ติดต่อ (ไฟล์ → ดาวน์โหลด → CSV)</p><input type="file" id="emp-file" accept=".csv,text/csv">`, [['cancel', 'ยกเลิก'], ['ok', 'นำเข้า', 'primary']]);
@@ -1014,7 +1034,7 @@
     'emp-sort': el => { const k = el.dataset.k; ui.empSort = ui.empSort && ui.empSort.k === k ? { k, dir: -ui.empSort.dir } : { k, dir: 1 }; rerender(); },
     'lv-bulk': el => bulkLeave(el.dataset.op), 'wage-adjust': adjustWage, 'ded-save': saveDedGrid, 'wage-import': importWages,
     'wage-csv': () => exportBox('salary-history.csv', C.toCSV([['มีผลตั้งแต่', 'รหัส', 'ชื่อ', 'ค่าแรงพื้นฐาน', 'รายรับอื่นๆ', 'เหตุผล', 'โดย'], ...db().employees.flatMap(e => (e.wageHistory || []).map(w => [w.effectiveFrom, e.id, C.displayName(e), w.salary, w.otherIncome, w.reason, w.by]))])),
-    'emp-edit': el => editEmployee(el.dataset.id), 'emp-hist': el => empHistory(el.dataset.id), 'emp-import': importEmployees, 'emp-export': exportEmployees,
+    'emp-edit': el => editEmployee(el.dataset.id), 'emp-del': el => deleteEmployee(el.dataset.id), 'emp-hist': el => empHistory(el.dataset.id), 'emp-import': importEmployees, 'emp-export': exportEmployees,
     'att-add': () => editAttendance(), 'att-edit': el => editAttendance(el.dataset.id),
     'att-ot-all': async () => {
       const list = db().attendance.filter(a => a.date.startsWith(ui.ym) && a.otSuggested > 0 && (a.otApproved === null || a.otApproved === undefined));

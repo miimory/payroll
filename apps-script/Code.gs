@@ -158,6 +158,12 @@ function apiRemove(coll, ids, audit) {
     const me = me_();
     check_(me, coll);
     if (coll === 'items') guardPeriods_(ss, me, coll, readColl_(ss, 'items').filter(i => ids.indexOf(i.id) >= 0));
+    if (coll === 'employees') {
+      // ลบได้เฉพาะพนักงานที่ยังไม่มีข้อมูลอ้างอิง (ไม่งั้นให้เปลี่ยนสถานะเป็นลาออก)
+      const used = ['attendance', 'leaves', 'items'].some(c => readColl_(ss, c).some(r => ids.indexOf(r.empId) >= 0)) ||
+        readColl_(ss, 'periods').some(p => p.snapshot && (p.snapshot.rows || []).some(r => ids.indexOf(r.empId) >= 0));
+      if (used) throw new Error('พนักงานนี้มีประวัติลงเวลา/ใบลา/เงินเดือนแล้ว ลบไม่ได้ ให้เปลี่ยนสถานะเป็นลาออกแทน');
+    }
     const sh = sheet_(ss, coll);
     const n = sh.getLastRow() - 1;
     if (n > 0) {
