@@ -119,7 +119,9 @@
   /* ---------- นำเข้าสแกนนิ้ว: punches -> attendance รายวัน ---------- */
   // punches: [{scanId, dateTime:'YYYY-MM-DD HH:MM'}]
   function buildAttendance(punches, employees, settingsVersions, existing) {
-    const byScan = new Map(employees.filter(e => e.scanId !== undefined && e.scanId !== '').map(e => [String(e.scanId).trim(), e]));
+    // ถ้ารหัสเครื่องสแกนซ้ำ ให้คนที่ยังทำงานอยู่มาก่อนคนที่ออกแล้ว
+    const withScan = employees.filter(e => e.scanId != null && String(e.scanId).trim() !== '');
+    const byScan = new Map([...withScan.filter(e => ENDED.includes(e.status)), ...withScan.filter(e => !ENDED.includes(e.status))].map(e => [String(e.scanId).trim(), e]));
     const existingKeys = new Set((existing || []).map(a => a.id));
     const groups = new Map(), errors = [], seen = new Set();
     let dupRows = 0;

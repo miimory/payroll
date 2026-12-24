@@ -242,7 +242,7 @@
       { k: 'deductSundays', label: 'หักวันอาทิตย์', type: 'check', text: `หักอาทิตย์ที่เกิน ${s.freeSundaysPerMonth} วัน/เดือน` },
       { k: 'ssoEnabled', label: 'ประกันสังคม', type: 'check', text: 'หักประกันสังคม', def: true },
       { k: 'ssoProrate', label: 'ฐานประกันสังคม', type: 'select', opts: [['', 'ตามค่าตั้ง'], ['true', 'ตามวันที่ได้รับค่าจ้าง'], ['false', 'เต็มเดือน']] },
-      { k: 'scanId', label: 'รหัสในเครื่องสแกน (EnNo)' },
+      { k: 'scanId', label: 'รหัสในเครื่องสแกน (EnNo)', hint: 'เว้นว่างได้ถ้าไม่ได้สแกนนิ้ว' },
       { k: 'phone', label: 'เบอร์ติดต่อ' },
       { k: 'payMethod', label: 'วิธีรับเงิน', type: 'select', opts: ['เงินสด', 'โอนธนาคาร'] },
       ...(can('sensitive') ? [{ k: 'taxId', label: 'เลขประจำตัวผู้เสียภาษี' }, { k: 'bankAccount', label: 'เลขบัญชี' }] : []),
@@ -257,6 +257,12 @@
     ['wage', 'ค่าแรง', e => e.type === 'daily' ? dailyRateOf(e) : (+e.salary || 0)], ['monthly', 'รายรับประจำ/เดือน', e => (+e.salary || 0) + (+e.otherIncome || 0)],
     ['status', 'สถานะ', e => e.status]
   ];
+  function dupScanBanner() {
+    const m = {};
+    for (const e of db().employees) { const k = String(e.scanId || '').trim(); if (k && !C.ENDED.includes(e.status)) (m[k] = m[k] || []).push(e); }
+    const d = Object.entries(m).filter(([, v]) => v.length > 1);
+    return d.length ? `<p class="warn">รหัสเครื่องสแกนซ้ำ: ${d.map(([k, v]) => `<b>${esc(k)}</b> = ${v.map(e => esc(e.id + ' ' + C.displayName(e))).join(', ')}`).join(' · ')} — กดแก้ไขแล้วใส่เลข EnNo ที่ถูกต้อง หรือเว้นว่างถ้าไม่ได้สแกนนิ้ว</p>` : '';
+  }
   R.employees = () => {
     ui.empSort = ui.empSort || { k: 'dept', dir: 1 };
     ui.empStatus = ui.empStatus || ['พนักงานประจำ', 'ทดลองงาน'];
@@ -271,7 +277,7 @@
       <select id="emp-dept" aria-label="แผนก"><option value="">ทุกแผนก</option>${depts.map(d => `<option ${ui.empDept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
       ${can('employees') ? `<button class="primary" data-act="emp-edit">+ เพิ่มพนักงาน</button><button data-act="emp-import">นำเข้า CSV</button>` : ''}<button data-act="emp-export">ส่งออก CSV</button></div>
       <div class="bar chips">${C.STATUSES.map(st => `<label class="chip"><input type="checkbox" data-chg="emp-status" value="${esc(st)}" ${ui.empStatus.includes(st) ? 'checked' : ''}> ${esc(st)} <small>${db().employees.filter(e => e.status === st).length}</small></label>`).join('')}</div>
-      <p class="muted small">แสดง ${list.length} คน · กดหัวตารางเพื่อเรียง</p>
+      ${dupScanBanner()}<p class="muted small">แสดง ${list.length} คน · กดหัวตารางเพื่อเรียง</p>
       <div class="scroll"><table class="stack"><thead><tr>${EMP_COLS.map(([k, l]) => `<th class="${['wage', 'monthly', 'age', 'tenure'].includes(k) ? 'r' : ''}"><button class="th" data-act="emp-sort" data-k="${k}">${l}${ui.empSort.k === k ? (ui.empSort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`).join('')}${can('sensitive') ? '<th>เลขผู้เสียภาษี</th>' : ''}<th></th></tr></thead><tbody>
       ${list.map(e => `<tr><td>${esc(e.id)}</td><td>${esc(C.displayName(e))}</td><td>${esc(e.dept)}</td><td>${TYPE[e.type] || ''}</td><td class="r">${age(e.birthDate)}</td><td class="r">${tenure(e)}</td>
         <td class="r">${e.type === 'daily' ? money(dailyRateOf(e)) + '/วัน' : money(e.salary)}</td>
@@ -297,7 +303,9 @@
     if (!old && empById(f.id)) return toast('รหัสพนักงานซ้ำ', true);
     if (old && f.id !== old.id) return toast('เปลี่ยนรหัสพนักงานไม่ได้ (ใช้อ้างอิงข้อมูลเดิม)', true);
     if (C.ENDED.includes(f.status) && !f.endDate) return toast('สถานะนี้ต้องกรอกวันที่สิ้นสุด', true);
-    if (f.scanId && db().employees.some(e => e.scanId == f.scanId && e.id !== f.id)) return toast('รหัสเครื่องสแกนซ้ำกับคนอื่น', true);
+    f.scanId = String(f.scanId || '').trim();
+    const dupScan = f.scanId && !C.ENDED.includes(f.status) && db().employees.find(e => String(e.scanId || '').trim() === f.scanId && e.id !== f.id && !C.ENDED.includes(e.status));
+    if (dupScan) return toast(`รหัสเครื่องสแกน ${f.scanId} ซ้ำกับ ${dupScan.id} ${C.displayName(dupScan)} — แก้เป็นเลข EnNo ที่ถูกต้อง หรือเว้นว่างถ้าไม่ได้สแกนนิ้ว`, true);
     const rec = Object.assign({}, old || {}, f);
     rec.ssoProrate = f.ssoProrate === '' ? undefined : f.ssoProrate === 'true';
     const wageChanged = !old || ['salary', 'otherIncome', 'dailyRate'].some(k => Number(old[k] || 0) !== Number(f[k] || 0));
@@ -325,7 +333,7 @@
     const rows = C.parseCSV(await file.text());
     const H = rows[0].map(h => h.trim());
     const col = (...names) => H.findIndex(h => names.includes(h));
-    const ix = { id: col('รหัสพนักงาน'), fn: col('ชื่อ'), ln: col('นามสกุล'), nn: col('ชื่อเล่น'), g: col('เพศ'), t: col('ประเภท'), d: col('แผนก'), b: col('วันเกิด'), s: col('วันที่เริ่มงาน'), sal: col('ฐานเงินเดือน*', 'ฐานเงินเดือน'), oth: col('รายได้อื่นๆ'), st: col('สถานะ'), tax: col('เลขผู้เสียภาษี'), ph: col('เบอร์ติดต่อ') };
+    const ix = { id: col('รหัสพนักงาน'), fn: col('ชื่อ'), ln: col('นามสกุล'), nn: col('ชื่อเล่น'), g: col('เพศ'), t: col('ประเภท'), d: col('แผนก'), b: col('วันเกิด'), s: col('วันที่เริ่มงาน'), sal: col('ฐานเงินเดือน*', 'ฐานเงินเดือน'), oth: col('รายได้อื่นๆ'), st: col('สถานะ'), tax: col('เลขผู้เสียภาษี'), ph: col('เบอร์ติดต่อ'), scan: col('รหัสเครื่องสแกน', 'EnNo', 'รหัสในเครื่องสแกน (EnNo)') };
     if (ix.id < 0) return toast('ไม่พบคอลัมน์ "รหัสพนักงาน"', true);
     const dt = v => { if (!v) return ''; const n = C.normDateTime(v + ' 00:00'); return n ? n.slice(0, 10) : (/^\d{5}$/.test(v) ? serial(v) : ''); };
     const serial = v => { const d = new Date(Date.UTC(1899, 11, 30) + Number(v) * 864e5); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; };
@@ -341,7 +349,7 @@
         id: g(ix.id), firstName: g(ix.fn), lastName: g(ix.ln), nickname: g(ix.nn), gender: g(ix.g), type: daily ? 'daily' : 'monthly', dept: g(ix.d),
         birthDate: dt(g(ix.b)), startDate, salary: sal, dailyRate: 0, otherIncome: Number(g(ix.oth).replace(/,/g, '')) || 0,
         status: /inactive|ลาออก|สิ้นสุด/i.test(g(ix.st)) ? 'ลาออก' : C.STATUSES.includes(g(ix.st)) ? g(ix.st) : 'พนักงานประจำ', taxId: g(ix.tax) || old.taxId, phone: g(ix.ph) || old.phone,
-        group: old.group || 'tech', ssoEnabled: old.ssoEnabled !== false, deductSundays: !!old.deductSundays, scanId: old.scanId || String(Number(g(ix.id).slice(-3)) || ''), payMethod: old.payMethod || 'เงินสด'
+        group: old.group || 'tech', ssoEnabled: old.ssoEnabled !== false, deductSundays: !!old.deductSundays, scanId: g(ix.scan) || old.scanId || '', payMethod: old.payMethod || 'เงินสด'
       }));
     }
     if (!await confirmBox('ยืนยันนำเข้า', `พบ ${recs.length} คน (อัปเดตคนเดิม ${recs.filter(r => empById(r.id)).length} คน) ตรวจ "กลุ่มเวลา", "หักวันอาทิตย์" และ "รหัสเครื่องสแกน" หลังนำเข้า`)) return;

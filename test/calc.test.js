@@ -144,6 +144,11 @@ t('นำเข้าตารางฐานเงินเดือนรา�
   assert.ok(!g2.error, g2.error);
   assert.deepStrictEqual(g2.byEmp.T9 && g2.byEmp.T9.changes.map(x => [x.effectiveFrom, x.otherIncome]), [['2026-01-01', 2000], ['2026-02-01', 3000]]);
 });
+t('รหัสเครื่องสแกนซ้ำ: คนที่ยังทำงานอยู่มาก่อนคนที่ลาออก', () => {
+  const emps = [{ id: 'A1', scanId: '1', status: 'พนักงานประจำ', group: 'office' }, { id: 'B1', scanId: '1', status: 'ลาออก', endDate: '2025-01-31', group: 'office' }];
+  const res = C.buildAttendance([{ scanId: '1', dateTime: '2026-11-02 08:00' }, { scanId: '1', dateTime: '2026-11-02 17:30' }], emps, [C.DEFAULT_SETTINGS]);
+  assert.strictEqual(res.records[0].empId, 'A1');
+});
 t('พนักงานสถานะลาออกที่ไม่มีวันที่สิ้นสุด ไม่ถูกคำนวณ', () => {
   const e = { id: 'X1', firstName: 'ออก', type: 'monthly', salary: 10000, startDate: '2020-01-01', status: 'ลาออก' };
   assert.strictEqual(C.compute({ year: 2026, month: 11, employees: [e], leaves: [], items: [], holidays: [], attendance: [] }).rows.length, 0);
