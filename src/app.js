@@ -72,14 +72,12 @@
 
   /* ================= สิทธิ์ ================= */
   const ROLES = { Admin: 'ผู้ดูแลระบบ', HR: 'HR', Payroll: 'ผู้คำนวณเงินเดือน', Approver: 'ผู้อนุมัติ', Employee: 'พนักงาน (ดูสลิปตนเอง)' };
-  const PERM = {
-    Admin: ['*'],
-    HR: ['employees', 'sensitive', 'attendance', 'leave', 'holiday', 'items', 'payroll', 'slips', 'reports'],
-    Payroll: ['attendance', 'items', 'payroll', 'slips', 'reports'],
-    Approver: ['payroll', 'approve', 'leave_approve', 'item_approve', 'slips', 'reports', 'attendance_view'],
-    Employee: ['own_slip']
-  };
-  const can = p => { const l = PERM[Store.me.role] || []; return l.includes('*') || l.includes(p); };
+  // สิทธิ์: lvl(พื้นที่) 0 = ไม่เห็น, 1 = ดู, 2 = แก้ไข (ตั้งได้ที่หน้า ผู้ใช้และสิทธิ์)
+  const access = () => Store.me.access || C.resolveAccess(Store.me.role, db().users, db().users.find(u => u.id === Store.me.email));
+  const lvl = a => access()[a] || 0;
+  const LEGACY = { employees: ['employees', 2], sensitive: ['sensitive', 1], attendance: ['attendance', 2], attendance_view: ['attendance', 1], leave: ['leave', 2], leave_approve: ['leave', 2], holiday: ['leave', 2],
+    items: ['items', 2], item_approve: ['items', 2], payroll: ['payroll', 1], approve: ['payroll', 2], slips: ['slips', 1], reports: ['reports', 1] };
+  const can = p => { if (Store.me.role === 'Admin') return true; if (p === '*') return false; if (p === 'own_slip') return Store.me.role === 'Employee'; const m = LEGACY[p]; return m ? lvl(m[0]) >= m[1] : false; };
   const mask = v => v ? String(v).replace(/.(?=.{4})/g, '•') : '';
 
   /* ================= UI helpers ================= */
@@ -158,16 +156,17 @@
   /* ================= Views ================= */
   const VIEWS = {
     dashboard: { t: 'ภาพรวม', p: () => !can('own_slip') || can('*') },
-    employees: { t: 'พนักงาน', p: () => can('employees') || can('sensitive') },
-    attendance: { t: 'ลงเวลา', p: () => can('attendance') || can('attendance_view') },
-    leave: { t: 'ลาและวันหยุด', p: () => can('leave') || can('leave_approve') || can('holiday') },
+    employees: { t: 'พนักงาน', p: () => lvl('employees') >= 1 },
+    attendance: { t: 'ลงเวลา', p: () => lvl('attendance') >= 1 },
+    leave: { t: 'ลาและวันหยุด', p: () => lvl('leave') >= 1 },
     payroll: { t: 'เงินเดือน W1/W2', p: () => can('payroll') },
-    wages: { t: 'ประวัติเงินเดือน', p: () => can('sensitive') || can('*') },
-    deductions: { t: 'ยอดหักรายคน', p: () => can('reports') || can('items') },
+    wages: { t: 'ประวัติเงินเดือน', p: () => lvl('employees') >= 1 },
+    deductions: { t: 'ยอดหักรายคน', p: () => lvl('reports') >= 1 || lvl('items') >= 2 },
     slips: { t: 'สลิป', p: () => can('slips') || can('own_slip') },
     reports: { t: 'รายงาน', p: () => can('reports') },
-    settings: { t: 'ตั้งค่า', p: () => can('*') },
-    audit: { t: 'ประวัติการใช้งาน', p: () => can('*') }
+    settings: { t: 'ตั้งค่า', p: () => lvl('settings') >= 1 },
+    users: { t: 'ผู้ใช้และสิทธิ์', p: () => lvl('users') >= 1 },
+    audit: { t: 'ประวัติการใช้งาน', p: () => lvl('audit') >= 1 }
   };
   function route() {
     let v = (location.hash || '').slice(1);
@@ -245,7 +244,7 @@
       { k: 'scanId', label: 'รหัสในเครื่องสแกน (EnNo)', hint: 'เว้นว่างได้ถ้าไม่ได้สแกนนิ้ว' },
       { k: 'phone', label: 'เบอร์ติดต่อ' },
       { k: 'payMethod', label: 'วิธีรับเงิน', type: 'select', opts: ['เงินสด', 'โอนธนาคาร'] },
-      ...(can('sensitive') ? [{ k: 'taxId', label: 'เลขประจำตัวผู้เสียภาษี' }, { k: 'bankAccount', label: 'เลขบัญชี' }] : []),
+      ...(lvl('sensitive') >= 2 ? [{ k: 'taxId', label: 'เลขประจำตัวผู้เสียภาษี' }, { k: 'bankAccount', label: 'เลขบัญชี' }] : []),
       { k: 'note', label: 'หมายเหตุ', type: 'textarea', full: true }
     ];
   };
@@ -1027,23 +1026,63 @@
     const cur = C.deepMerge(C.DEFAULT_SETTINGS, vers.find(v => v.id === ui.setId) || vers[0]); ui.setId = cur.id;
     const usedBy = db().periods.filter(p => p.snapshot && p.snapshot.settingsId === cur.id).length;
     const flat = Object.fromEntries(SET_FIELDS.map(f => [f.k.replace(/\./g, '__'), getP(cur, f.k)]));
-    return `<div class="bar"><label for="set-ver">เวอร์ชันกติกา</label><select id="set-ver">${vers.map(v => `<option value="${esc(v.id)}" ${v.id === cur.id ? 'selected' : ''}>มีผล ${thDate(v.effectiveFrom)} (${esc(v.id)})</option>`).join('')}</select><button data-act="set-new">+ สร้างเวอร์ชันใหม่</button></div>
+    return `<div class="bar"><label for="set-ver">เวอร์ชันกติกา</label><select id="set-ver">${vers.map(v => `<option value="${esc(v.id)}" ${v.id === cur.id ? 'selected' : ''}>มีผล ${thDate(v.effectiveFrom)} (${esc(v.id)})</option>`).join('')}</select>${lvl('settings') >= 2 ? '<button data-act="set-new">+ สร้างเวอร์ชันใหม่</button>' : ''}</div>
       ${usedBy ? `<p class="note">เวอร์ชันนี้ถูกใช้ในงวดที่อนุมัติแล้ว ${usedBy} งวด (ไม่กระทบ snapshot) ควรสร้างเวอร์ชันใหม่ที่มีผลวันถัดไปแทนการแก้</p>` : ''}
       <p class="note">ค่าเริ่มต้นเลียนแบบสูตรในชีตปี 2026 อัตรากฎหมาย (ประกันสังคม, OT, กองทุนสงเคราะห์) ต้องให้ผู้รับผิดชอบตรวจจากแหล่งทางการก่อนใช้จริง และลาป่วยตามกฎหมายแรงงานโดยทั่วไปได้รับค่าจ้าง — ชีตเดิมหักทุกประเภท</p>
       <section class="panel" id="set-form">${formHTML(SET_FIELDS.map(f => Object.assign({}, f, { k: f.k.replace(/\./g, '__') })), flat)}
       <h3>ประเภทการลา</h3><table><tr><th>ประเภท</th><th>รายเดือน: หักเงิน</th><th>รายวัน: จ่ายค่าแรง</th></tr>${cur.leaveTypes.map((t, i) => `<tr><td><input name="lt-name-${i}" value="${esc(t.name)}" aria-label="ชื่อประเภทลา"></td><td><input type="checkbox" name="lt-dm-${i}" ${t.deductMonthly ? 'checked' : ''} aria-label="หักรายเดือน"></td><td><input type="checkbox" name="lt-pd-${i}" ${t.paidDaily ? 'checked' : ''} aria-label="จ่ายรายวัน"></td></tr>`).join('')}
       <tr><td><input name="lt-name-${cur.leaveTypes.length}" placeholder="เพิ่มประเภทใหม่" aria-label="ประเภทลาใหม่"></td><td><input type="checkbox" name="lt-dm-${cur.leaveTypes.length}" aria-label="หักรายเดือน"></td><td><input type="checkbox" name="lt-pd-${cur.leaveTypes.length}" aria-label="จ่ายรายวัน"></td></tr></table>
       <h3>กลุ่มเวลา (กะ)</h3><table><tr><th>รหัส</th><th>ชื่อ</th><th>เช็กอินตั้งแต่</th><th>เช็กอินไม่เกิน (หลังนี้ = สาย)</th><th>พัก (นาที)</th><th>เลิกงาน</th></tr>${cur.groups.map((g, i) => `<tr><td>${esc(g.id)}</td><td><input name="g-name-${i}" value="${esc(g.name)}" aria-label="ชื่อกลุ่ม"></td><td><input type="time" name="g-from-${i}" value="${esc(g.checkinFrom)}" aria-label="เช็กอินตั้งแต่"></td><td><input type="time" name="g-to-${i}" value="${esc(g.checkinTo)}" aria-label="เช็กอินไม่เกิน"></td><td><input type="number" name="g-lunch-${i}" value="${esc(g.lunchMin)}" aria-label="พัก"></td><td><input type="time" name="g-end-${i}" value="${esc(g.end)}" aria-label="เลิกงาน"></td></tr>`).join('')}</table>
-      <div class="bar"><button class="primary" data-act="set-save">บันทึกเวอร์ชันนี้</button></div></section>
-      <section class="panel"><h2>ผู้ใช้และบทบาท</h2>${isGAS ? '' : '<p class="muted">โหมดตัวอย่าง: สลับบทบาทได้ที่มุมขวาบน ในโหมด Google Apps Script ระบบอ่านอีเมลผู้ใช้และใช้ตารางนี้</p>'}
-      <table class="stack"><thead><tr><th>อีเมล</th><th>บทบาท</th><th>รหัสพนักงาน (ดูสลิปตนเอง)</th><th></th></tr></thead><tbody>${db().users.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(ROLES[u.role])}</td><td>${esc(u.empId || '')}</td><td><button data-act="user-del" data-id="${esc(u.id)}">ลบ</button></td></tr>`).join('')}</tbody></table>
-      <div class="bar"><input id="u-email" type="email" placeholder="อีเมล Google" aria-label="อีเมล"><select id="u-role" aria-label="บทบาท">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><input id="u-emp" placeholder="รหัสพนักงาน" aria-label="รหัสพนักงาน"><button data-act="user-add">เพิ่มผู้ใช้</button></div></section>
-      <section class="panel"><h2>สำรองข้อมูล</h2><p class="muted">ส่งออกข้อมูลทั้งหมดเป็น JSON เพื่อเก็บสำรอง หรือย้ายระหว่างเครื่อง${isGAS ? ' (ข้อมูลหลักอยู่ใน Google Sheet ใน Drive แล้ว)' : ''}</p>
-      <div class="bar"><button data-act="backup">ส่งออก JSON</button><label class="btn">นำเข้า JSON<input type="file" id="restore" accept=".json" hidden></label>${isGAS ? '' : '<button data-act="reset-demo">ล้างและโหลดข้อมูลตัวอย่างใหม่</button>'}</div></section>`;
+      ${lvl('settings') >= 2 ? '<div class="bar"><button class="primary" data-act="set-save">บันทึกเวอร์ชันนี้</button></div>' : '<p class="muted">ดูได้อย่างเดียว</p>'}</section>
+      ${can('*') ? '' : '<!--'}<section class="panel"><h2>สำรองข้อมูล</h2><p class="muted">ส่งออกข้อมูลทั้งหมดเป็น JSON เพื่อเก็บสำรอง หรือย้ายระหว่างเครื่อง${isGAS ? ' (ข้อมูลหลักอยู่ใน Google Sheet ใน Drive แล้ว)' : ''}</p>
+      <div class="bar"><button data-act="backup">ส่งออก JSON</button><label class="btn">นำเข้า JSON<input type="file" id="restore" accept=".json" hidden></label>${isGAS ? '' : '<button data-act="reset-demo">ล้างและโหลดข้อมูลตัวอย่างใหม่</button>'}</div></section>${can('*') ? '' : '-->'}`;
   };
+  /* ----- ผู้ใช้และสิทธิ์ ----- */
+  const LV = ['ไม่เห็น', 'ดูได้', 'แก้ไขได้'];
+  const CUSTOM_ROLES = ['HR', 'Payroll', 'Approver'];
+  const lvSel = (name, v, extra = '', disabled = false) => `<select name="${name}" ${disabled ? 'disabled' : ''} aria-label="ระดับสิทธิ์">${extra}${LV.map((l, i) => `<option value="${i}" ${String(v) === String(i) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  R.users = () => {
+    const edit = lvl('users') >= 2, users = db().users.filter(u => !String(u.id).startsWith('role:'));
+    const roleAcc = r => C.resolveAccess(r, db().users, null);
+    const overrides = u => Object.entries(u.access || {}).filter(([, v]) => v !== '' && v != null);
+    return `<section class="panel"><h2>สิทธิ์ตามบทบาท</h2>
+      <p class="muted">กำหนดว่าแต่ละบทบาท ไม่เห็น / ดูได้ / แก้ไขได้ ในแต่ละส่วน · ผู้ดูแลระบบแก้ไขได้ทุกอย่างเสมอ และเจ้าของสคริปต์เป็นผู้ดูแลระบบเสมอ · บทบาทพนักงานเห็นเฉพาะสลิปของตนเอง</p>
+      <div class="scroll"><table id="role-tbl"><thead><tr><th>ส่วนของระบบ</th><th>ผู้ดูแลระบบ</th>${CUSTOM_ROLES.map(r => `<th>${esc(ROLES[r])}</th>`).join('')}</tr></thead><tbody>
+      ${C.AREAS.map(([k, l]) => `<tr><td>${esc(l)}</td><td class="muted">แก้ไขได้</td>${CUSTOM_ROLES.map(r => `<td>${lvSel(`ra-${r}-${k}`, roleAcc(r)[k], '', !edit)}</td>`).join('')}</tr>`).join('')}
+      </tbody></table></div>${edit ? '<div class="bar"><button class="primary" data-act="role-save">บันทึกสิทธิ์ตามบทบาท</button><button data-act="role-reset">คืนค่าเริ่มต้น</button></div>' : ''}</section>
+      <section class="panel"><h2>ผู้ใช้</h2>${isGAS ? '' : '<p class="muted">โหมดตัวอย่าง: สลับบทบาทได้ที่มุมขวาบน ในโหมด Google Apps Script ระบบอ่านอีเมลผู้ใช้และใช้ตารางนี้</p>'}
+      <table class="stack"><thead><tr><th>อีเมล</th><th>บทบาท</th><th>รหัสพนักงาน (ดูสลิปตนเอง)</th><th>สิทธิ์เฉพาะคน</th><th></th></tr></thead><tbody>
+      ${users.map(u => `<tr><td>${esc(u.email)}</td><td>${edit ? `<select data-chg="user-role" data-id="${esc(u.id)}" aria-label="บทบาท">${Object.entries(ROLES).filter(([k]) => can('*') || k !== 'Admin' || u.role === 'Admin').map(([k, l]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${l}</option>`).join('')}</select>` : esc(ROLES[u.role] || u.role)}</td><td>${esc(u.empId || '')}</td>
+        <td>${overrides(u).map(([k, v]) => `<span class="tag">${esc((C.AREAS.find(a => a[0] === k) || [k, k])[1])}: ${LV[v]}</span>`).join('') || '<span class="muted">ตามบทบาท</span>'}</td>
+        <td class="nw">${edit && !['Admin', 'Employee'].includes(u.role) ? `<button data-act="user-access" data-id="${esc(u.id)}">ปรับสิทธิ์</button> ` : ''}${edit ? `<button data-act="user-del" data-id="${esc(u.id)}">ลบ</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5">ยังไม่มีผู้ใช้</td></tr>'}</tbody></table>
+      ${edit ? `<div class="bar"><input id="u-email" type="email" placeholder="อีเมล Google" aria-label="อีเมล"><select id="u-role" aria-label="บทบาท">${Object.entries(ROLES).filter(([k]) => can('*') || k !== 'Admin').map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><input id="u-emp" placeholder="รหัสพนักงาน" aria-label="รหัสพนักงาน"><button data-act="user-add">เพิ่มผู้ใช้</button></div>` : ''}</section>`;
+  };
+  async function saveRoles(reset) {
+    const recs = CUSTOM_ROLES.map(r => {
+      const access = {};
+      if (!reset) for (const [k] of C.AREAS) { const el = document.querySelector(`[name="ra-${r}-${k}"]`); if (el) access[k] = +el.value; }
+      return Object.assign({}, db().users.find(u => u.id === 'role:' + r) || {}, { id: 'role:' + r, type: 'role', role: r, access: reset ? {} : access });
+    });
+    const diff = recs.flatMap(rec => C.AREAS.filter(([k]) => (C.resolveAccess(rec.role, db().users, null)[k]) !== (reset ? C.ROLE_ACCESS[rec.role][k] : rec.access[k])).map(([k, l]) => `${ROLES[rec.role]} ${l}: ${LV[reset ? C.ROLE_ACCESS[rec.role][k] : rec.access[k]]}`));
+    if (!diff.length) return toast('ไม่มีอะไรเปลี่ยน');
+    await Store.put('users', recs, `${reset ? 'คืนค่าสิทธิ์ตามบทบาทเริ่มต้น' : 'ปรับสิทธิ์ตามบทบาท'}: ${diff.slice(0, 12).join(', ')}${diff.length > 12 ? ' …' : ''}`);
+    toast('บันทึกสิทธิ์แล้ว'); rerender();
+  }
+  async function editUserAccess(id) {
+    const u = db().users.find(x => x.id === id); if (!u) return;
+    const base = C.resolveAccess(u.role, db().users, null), cur = u.access || {};
+    const r = await modal(`สิทธิ์เฉพาะ ${u.email}`, `<p class="muted">บทบาท ${esc(ROLES[u.role])} · เลือก "ตามบทบาท" เพื่อใช้ค่าของบทบาท</p><table>${C.AREAS.map(([k, l]) => `<tr><td>${esc(l)}</td><td>${lvSel(`ua-${k}`, cur[k] ?? '', `<option value="" ${cur[k] == null || cur[k] === '' ? 'selected' : ''}>ตามบทบาท (${LV[base[k]]})</option>`)}</td></tr>`).join('')}</table>`, [['cancel', 'ยกเลิก'], ['ok', 'บันทึก', 'primary']]);
+    if (r.value !== 'ok') return;
+    const access = {};
+    for (const [k] of C.AREAS) { const v = r.form.querySelector(`[name="ua-${k}"]`).value; if (v !== '') access[k] = +v; }
+    const desc = Object.entries(access).map(([k, v]) => `${(C.AREAS.find(a => a[0] === k) || [k, k])[1]}: ${LV[v]}`).join(', ') || 'ตามบทบาททั้งหมด';
+    await Store.put('users', Object.assign({}, u, { access }), `ปรับสิทธิ์เฉพาะคน ${u.email}: ${desc}`);
+    toast('บันทึกแล้ว'); rerender();
+  }
+
   AFTER.settings = () => {
     $('#set-ver').addEventListener('change', e => { ui.setId = e.target.value; rerender(); });
-    $('#restore').addEventListener('change', async e => {
+    if ($('#restore')) $('#restore').addEventListener('change', async e => {
       const f = e.target.files[0]; if (!f) return;
       let data; try { data = JSON.parse(await f.text()); } catch (er) { return toast('ไฟล์ JSON ไม่ถูกต้อง', true); }
       if (!await confirmBox('นำเข้าข้อมูลสำรอง', 'ข้อมูลที่มี id ตรงกันจะถูกแทนที่ ดำเนินการต่อ?')) return;
@@ -1125,11 +1164,14 @@
     'rep-sheet': async () => { const url = await gas('apiExportSheet', `${REPORTS[ui.report]} ${ui.ym}`, reportData(ui.report)); modal('สร้างแล้ว', `<p><a href="${esc(url)}" target="_blank" rel="noopener">เปิด Google Sheet</a></p>`); },
     'set-save': () => saveSettings(false), 'set-new': () => saveSettings(true),
     'user-add': async () => { const email = $('#u-email').value.trim().toLowerCase(); if (!/^\S+@\S+$/.test(email)) return toast('อีเมลไม่ถูกต้อง', true); await Store.put('users', { id: email, email, role: $('#u-role').value, empId: $('#u-emp').value.trim() }, `เพิ่มผู้ใช้ ${email}`); rerender(); },
+    'role-save': () => saveRoles(false), 'role-reset': async () => { if (await confirmBox('คืนค่าเริ่มต้น', 'สิทธิ์ของทุกบทบาทจะกลับเป็นค่าเริ่มต้น (สิทธิ์เฉพาะคนยังอยู่)')) saveRoles(true); },
+    'user-access': el => editUserAccess(el.dataset.id),
     'user-del': async el => { if (await confirmBox('ลบผู้ใช้', el.dataset.id)) { await Store.remove('users', el.dataset.id, 'ลบผู้ใช้'); rerender(); } },
     backup: () => exportBox(`payroll-backup-${today()}.json`, JSON.stringify(Object.fromEntries(COLLS.map(c => [c, db()[c]])), null, 1)),
     'reset-demo': async () => { if (await confirmBox('ล้างข้อมูลในเบราว์เซอร์', 'ข้อมูลทั้งหมดในโหมดตัวอย่างจะถูกแทนที่ด้วยข้อมูลตัวอย่าง')) { for (const c of COLLS) Store.db[c] = []; seedDemo(); Store.db.settings.push(JSON.parse(JSON.stringify(C.DEFAULT_SETTINGS))); Store.save(); rerender(); } }
   };
   const CHG = {
+    'user-role': async el => { const u = db().users.find(x => x.id === el.dataset.id); await Store.put('users', Object.assign({}, u, { role: el.value }), `เปลี่ยนบทบาท ${u.email} เป็น ${ROLES[el.value]}`); toast('บันทึกแล้ว'); rerender(); },
     'emp-more': el => { ui.empMore = el.checked; localStorage.setItem('mst-emp-more', el.checked ? '1' : '0'); rerender(); },
     'emp-status': el => { const v = el.value; ui.empStatus = el.checked ? [...new Set([...ui.empStatus, v])] : ui.empStatus.filter(x => x !== v); rerender(); },
     'lv-sel': el => { el.checked ? ui.lvSel.add(el.value) : ui.lvSel.delete(el.value); const c = $('#lv-count'); if (c) c.textContent = `เลือก ${ui.lvSel.size} รายการ`; },

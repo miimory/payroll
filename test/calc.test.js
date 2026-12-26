@@ -149,6 +149,22 @@ t('รหัสเครื่องสแกนซ้ำ: คนที่ยั
   const res = C.buildAttendance([{ scanId: '1', dateTime: '2026-11-02 08:00' }, { scanId: '1', dateTime: '2026-11-02 17:30' }], emps, [C.DEFAULT_SETTINGS]);
   assert.strictEqual(res.records[0].empId, 'A1');
 });
+t('สิทธิ์: บทบาท → ปรับตามบทบาท → ปรับเฉพาะคน; ผู้ดูแลระบบแก้ไขได้ทุกอย่างเสมอ; ตรงกับ Code.gs', () => {
+  const users = [{ id: 'role:HR', type: 'role', role: 'HR', access: { settings: 1, sensitive: 1 } }, { id: 'role:Admin', role: 'Admin', access: { users: 0 } }];
+  const hr = C.resolveAccess('HR', users, { access: { audit: 1, employees: 1 } });
+  assert.strictEqual(hr.settings, 1); assert.strictEqual(hr.sensitive, 1); assert.strictEqual(hr.audit, 1); assert.strictEqual(hr.employees, 1); assert.strictEqual(hr.attendance, 2);
+  assert.ok(Object.values(C.resolveAccess('Admin', users, { access: { settings: 0 } })).every(v => v === 2));
+  assert.ok(Object.values(C.resolveAccess('Employee', users, null)).every(v => v === 0));
+  assert.strictEqual(C.resolveAccess('Payroll', [], { access: { payroll: '' } }).payroll, 1);
+  // Code.gs ต้องคิดสิทธิ์แบบเดียวกัน (ฝั่งเซิร์ฟเวอร์เป็นตัวบังคับใช้จริง)
+  const vm = require('vm'), ctx = {};
+  vm.runInNewContext(require('fs').readFileSync(__dirname + '/../apps-script/Code.gs', 'utf8') + '\nthis.R = resolveAccess_; this.A = AREAS; this.M = COLL_AREA;', ctx);
+  assert.deepStrictEqual([...ctx.A], C.AREAS.map(a => a[0]));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.M)), C.COLL_AREA);
+  for (const role of ['Admin', 'HR', 'Payroll', 'Approver', 'Employee'])
+    for (const u of [null, { access: { audit: 1, items: 0 } }])
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.R(role, users, u))), C.resolveAccess(role, users, u), role);
+});
 t('พนักงานสถานะลาออกที่ไม่มีวันที่สิ้นสุด ไม่ถูกคำนวณ', () => {
   const e = { id: 'X1', firstName: 'ออก', type: 'monthly', salary: 10000, startDate: '2020-01-01', status: 'ลาออก' };
   assert.strictEqual(C.compute({ year: 2026, month: 11, employees: [e], leaves: [], items: [], holidays: [], attendance: [] }).rows.length, 0);

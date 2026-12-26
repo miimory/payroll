@@ -430,6 +430,38 @@
     return h.length ? h[h.length - 1] : null;
   }
 
+  /* ===== สิทธิ์การเข้าถึง: 0 = ไม่เห็น, 1 = ดูได้, 2 = แก้ไขได้ ===== */
+  const AREAS = [
+    ['employees', 'พนักงาน / ประวัติเงินเดือน'], ['sensitive', 'เลขผู้เสียภาษี / เลขบัญชี'], ['attendance', 'ลงเวลา'], ['leave', 'ลาและวันหยุด'],
+    ['items', 'รายการเงินได้/หัก (อนุมัติรายการ)'], ['payroll', 'เงินเดือน W1/W2 (อนุมัติ/ล็อกงวด)'], ['slips', 'สลิป'], ['reports', 'รายงาน / ยอดหักรายคน'],
+    ['settings', 'ตั้งค่ากติกา'], ['users', 'ผู้ใช้และสิทธิ์'], ['audit', 'ประวัติการใช้งาน']
+  ];
+  const ROLE_ACCESS = {
+    Admin: Object.fromEntries(AREAS.map(a => [a[0], 2])),
+    HR: { employees: 2, sensitive: 2, attendance: 2, leave: 2, items: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
+    Payroll: { employees: 1, sensitive: 0, attendance: 2, leave: 1, items: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
+    Approver: { employees: 1, sensitive: 0, attendance: 1, leave: 2, items: 2, payroll: 2, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
+    Employee: Object.fromEntries(AREAS.map(a => [a[0], 0]))
+  };
+  // collection → พื้นที่ที่ต้องมีสิทธิ์แก้ไข
+  const COLL_AREA = { employees: 'employees', holidays: 'leave', leaves: 'leave', attendance: 'attendance', items: 'items', periods: 'payroll', settings: 'settings', users: 'users' };
+  // สิทธิ์จริง = ค่าเริ่มต้นของบทบาท → ที่ผู้ดูแลปรับให้บทบาท (users: id 'role:<บทบาท>') → ที่ปรับเฉพาะคน (user.access)
+  // Admin แก้ไขได้ทุกอย่างเสมอ (กันล็อกตัวเองออก) · Employee ดูได้เฉพาะสลิปตนเอง
+  function resolveAccess(role, users, user) {
+    const base = ROLE_ACCESS[role] || ROLE_ACCESS.Employee;
+    if (role === 'Admin') return Object.assign({}, base);
+    if (role === 'Employee') return Object.assign({}, base);
+    const roleRec = (users || []).find(u => u.id === 'role:' + role) || {};
+    const out = {};
+    for (const [k] of AREAS) {
+      let v = base[k] || 0;
+      if (roleRec.access && roleRec.access[k] != null && roleRec.access[k] !== '') v = +roleRec.access[k];
+      if (user && user.access && user.access[k] != null && user.access[k] !== '') v = +user.access[k];
+      out[k] = Math.max(0, Math.min(2, v || 0));
+    }
+    return out;
+  }
+
   // ตาราง "ฐานเงินเดือน" รายเดือน: รหัสพนักงาน + คู่คอลัมน์ "MM/YY ค่าแรงพื้นฐาน", "MM/YY เบี้ยเลี้ยง"
   // คืนรายการเปลี่ยนแปลง (เฉพาะเดือนที่ค่าเปลี่ยนหรือกลับมาทำงานหลังช่องว่าง) ต่อพนักงาน
   function parseWageGrid(rows) {
@@ -516,6 +548,6 @@
     return null;
   }
 
-  const api = { ENDED, ACTIVE, STATUSES, DEFAULT_SETTINGS, ITEM_CODES, itemName, settingsFor, paydays, buildAttendance, compute, roundTo, parseCSV, toCSV, normDateTime, daysInMonth, ymd, dow, displayName, wageAt, parseWageGrid, todayStr, deepMerge };
+  const api = { ENDED, ACTIVE, STATUSES, DEFAULT_SETTINGS, ITEM_CODES, itemName, settingsFor, paydays, buildAttendance, compute, roundTo, parseCSV, toCSV, normDateTime, daysInMonth, ymd, dow, displayName, wageAt, parseWageGrid, AREAS, ROLE_ACCESS, COLL_AREA, resolveAccess, todayStr, deepMerge };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PayrollCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);
