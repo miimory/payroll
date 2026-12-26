@@ -5,17 +5,17 @@
  */
 const DEFAULT_FOLDER_ID = '1XGDF187Pg1HM9fI1paBzPwDHE6AKCL5_';
 const DB_NAME = 'MST Payroll App DB';
-const COLLS = ['employees', 'holidays', 'leaves', 'attendance', 'items', 'advances', 'periods', 'settings', 'audit', 'users'];
+const COLLS = ['employees', 'holidays', 'leaves', 'attendance', 'items', 'advances', 'commissions', 'periods', 'settings', 'audit', 'users'];
 const SENSITIVE = ['taxId', 'bankAccount'];
 // สิทธิ์: 0 = ไม่เห็น, 1 = ดูได้, 2 = แก้ไขได้ (ต้องตรงกับ src/calc.js — มีเทสต์ตรวจ)
-const AREAS = ['employees', 'sensitive', 'attendance', 'leave', 'items', 'advances', 'payroll', 'slips', 'reports', 'settings', 'users', 'audit'];
+const AREAS = ['employees', 'sensitive', 'attendance', 'leave', 'items', 'advances', 'commission', 'payroll', 'slips', 'reports', 'settings', 'users', 'audit'];
 const ROLE_ACCESS = {
-  HR: { employees: 2, sensitive: 2, attendance: 2, leave: 2, items: 2, advances: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
-  Payroll: { employees: 1, sensitive: 0, attendance: 2, leave: 1, items: 2, advances: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
-  Approver: { employees: 1, sensitive: 0, attendance: 1, leave: 2, items: 2, advances: 2, payroll: 2, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 }
+  HR: { employees: 2, sensitive: 2, attendance: 2, leave: 2, items: 2, advances: 2, commission: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
+  Payroll: { employees: 1, sensitive: 0, attendance: 2, leave: 1, items: 2, advances: 2, commission: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
+  Approver: { employees: 1, sensitive: 0, attendance: 1, leave: 2, items: 2, advances: 2, commission: 1, payroll: 2, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 }
 };
 // collection → พื้นที่ที่ต้องมีสิทธิ์แก้ไข
-const COLL_AREA = { employees: 'employees', holidays: 'leave', leaves: 'leave', attendance: 'attendance', items: 'items', advances: 'advances', periods: 'payroll', settings: 'settings', users: 'users' };
+const COLL_AREA = { employees: 'employees', holidays: 'leave', leaves: 'leave', attendance: 'attendance', items: 'items', advances: 'advances', commissions: 'commission', periods: 'payroll', settings: 'settings', users: 'users' };
 function resolveAccess_(role, users, user) {
   const out = {};
   if (role === 'Admin') { AREAS.forEach(k => { out[k] = 2; }); return out; }
@@ -107,7 +107,7 @@ function apiLoad() {
     // พนักงานเห็นเฉพาะข้อมูลตนเอง และสลิปเฉพาะงวดที่อนุมัติแล้ว
     const own = x => x.empId === me.empId;
     data.employees = data.employees.filter(e => e.id === me.empId);
-    data.leaves = data.leaves.filter(own); data.advances = (data.advances || []).filter(own); data.attendance = []; data.items = []; data.users = []; data.audit = [];
+    data.leaves = data.leaves.filter(own); data.advances = (data.advances || []).filter(own); data.commissions = []; data.attendance = []; data.items = []; data.users = []; data.audit = [];
     data.periods = data.periods.filter(p => p.status !== 'draft').map(p => Object.assign({}, p, { snapshot: p.snapshot ? Object.assign({}, p.snapshot, { rows: p.snapshot.rows.filter(own) }) : null }));
   }
   if (me.access.users < 1) data.users = data.users.filter(u => String(u.id).indexOf('role:') === 0 || u.email === me.email);

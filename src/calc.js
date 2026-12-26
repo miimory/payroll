@@ -450,6 +450,27 @@
     return { year, month, start, end, paydays: pay, settingsId: s.id, settings: s, rows };
   }
 
+  // ค่าคอมมิชชั่น (ตามชีต MST Commission): กองค่าคอม = ยอดขาย × อัตรา% · ยอดขาย/เป้า = % ของเป้า
+  // แบบ "เปอร์เซ็นต์" ได้ % × กองค่าคอม · แบบ "สัดส่วน" แบ่งส่วนที่เหลือ: (1 − รวม% แบบเปอร์เซ็นต์) × สัดส่วน × กองค่าคอม
+  // หักขาดงาน = ค่าคอม ÷ 30 × วันที่ขาด · สั่งจ่าย = ปัดเป็นบาท (ค่าคอม − หักขาดงาน)
+  function computeCommission(c) {
+    const sales = Number(c.sales) || 0, rate = (Number(c.ratePct) || 0) / 100, target = Number(c.target) || 0;
+    const pool = sales * rate, rows = c.rows || [];
+    const fixedPct = rows.filter(r => r.mode !== 'share').reduce((t, r) => t + (Number(r.pct) || 0), 0) / 100;
+    const sharePct = rows.filter(r => r.mode === 'share').reduce((t, r) => t + (Number(r.pct) || 0), 0) / 100;
+    const div = Number(c.dayDivisor) || 30;
+    const out = rows.map(r => {
+      const p = (Number(r.pct) || 0) / 100;
+      const amount = r.mode === 'share' ? Math.max(0, 1 - fixedPct) * p * pool : p * pool;
+      const absentDays = Number(r.absentDays) || 0, ded = amount / div * absentDays;
+      return Object.assign({}, r, { amount, ded, pay: Math.round(amount - ded) });
+    });
+    const warn = [];
+    if (fixedPct > 1) warn.push(`รวม % แบบเปอร์เซ็นต์ ${Math.round(fixedPct * 1000) / 10}% เกิน 100%`);
+    if (rows.some(r => r.mode === 'share') && Math.abs(sharePct - 1) > 0.0001) warn.push(`รวมสัดส่วน ${Math.round(sharePct * 1000) / 10}% (ควรเป็น 100% เพื่อแบ่งกองที่เหลือครบ)`);
+    return { pool, achievement: target ? sales / target : null, fixedPct, sharePct, rows: out, totalAmount: out.reduce((t, r) => t + r.amount, 0), totalDed: out.reduce((t, r) => t + r.ded, 0), totalPay: out.reduce((t, r) => t + r.pay, 0), warnings: warn };
+  }
+
   // ตารางผ่อนเบิกล่วงหน้า: งวดละเท่า ๆ กัน (ปัดเป็นบาท งวดสุดท้ายรับเศษ) เริ่มเดือน startYm งวด startPeriod
   function advanceSchedule(a) {
     const n = Math.max(1, parseInt(a.installments, 10) || 1), amt = Number(a.amount) || 0;
@@ -480,18 +501,18 @@
   /* ===== สิทธิ์การเข้าถึง: 0 = ไม่เห็น, 1 = ดูได้, 2 = แก้ไขได้ ===== */
   const AREAS = [
     ['employees', 'พนักงาน / ประวัติเงินเดือน'], ['sensitive', 'เลขผู้เสียภาษี / เลขบัญชี'], ['attendance', 'ลงเวลา'], ['leave', 'ลาและวันหยุด'],
-    ['items', 'รายการเงินได้/หัก (อนุมัติรายการ)'], ['advances', 'เบิกล่วงหน้า (อนุมัติการเบิก)'], ['payroll', 'เงินเดือน W1/W2 (อนุมัติ/ล็อกงวด)'], ['slips', 'สลิป'], ['reports', 'รายงาน / ยอดหักรายคน'],
+    ['items', 'รายการเงินได้/หัก (อนุมัติรายการ)'], ['advances', 'เบิกล่วงหน้า (อนุมัติการเบิก)'], ['commission', 'คำนวณค่าคอมมิชชั่น'], ['payroll', 'เงินเดือน W1/W2 (อนุมัติ/ล็อกงวด)'], ['slips', 'สลิป'], ['reports', 'รายงาน / ยอดหักรายคน'],
     ['settings', 'ตั้งค่ากติกา'], ['users', 'ผู้ใช้และสิทธิ์'], ['audit', 'ประวัติการใช้งาน']
   ];
   const ROLE_ACCESS = {
     Admin: Object.fromEntries(AREAS.map(a => [a[0], 2])),
-    HR: { employees: 2, sensitive: 2, attendance: 2, leave: 2, items: 2, advances: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
-    Payroll: { employees: 1, sensitive: 0, attendance: 2, leave: 1, items: 2, advances: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
-    Approver: { employees: 1, sensitive: 0, attendance: 1, leave: 2, items: 2, advances: 2, payroll: 2, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
+    HR: { employees: 2, sensitive: 2, attendance: 2, leave: 2, items: 2, advances: 2, commission: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
+    Payroll: { employees: 1, sensitive: 0, attendance: 2, leave: 1, items: 2, advances: 2, commission: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
+    Approver: { employees: 1, sensitive: 0, attendance: 1, leave: 2, items: 2, advances: 2, commission: 1, payroll: 2, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
     Employee: Object.fromEntries(AREAS.map(a => [a[0], 0]))
   };
   // collection → พื้นที่ที่ต้องมีสิทธิ์แก้ไข
-  const COLL_AREA = { employees: 'employees', holidays: 'leave', leaves: 'leave', attendance: 'attendance', items: 'items', advances: 'advances', periods: 'payroll', settings: 'settings', users: 'users' };
+  const COLL_AREA = { employees: 'employees', holidays: 'leave', leaves: 'leave', attendance: 'attendance', items: 'items', advances: 'advances', commissions: 'commission', periods: 'payroll', settings: 'settings', users: 'users' };
   // สิทธิ์จริง = ค่าเริ่มต้นของบทบาท → ที่ผู้ดูแลปรับให้บทบาท (users: id 'role:<บทบาท>') → ที่ปรับเฉพาะคน (user.access)
   // Admin แก้ไขได้ทุกอย่างเสมอ (กันล็อกตัวเองออก) · Employee ดูได้เฉพาะสลิปตนเอง
   function resolveAccess(role, users, user) {
@@ -595,6 +616,6 @@
     return null;
   }
 
-  const api = { ENDED, ACTIVE, STATUSES, DEFAULT_SETTINGS, ITEM_CODES, itemName, settingsFor, paydays, buildAttendance, compute, roundTo, parseCSV, toCSV, normDateTime, daysInMonth, ymd, dow, displayName, wageAt, parseWageGrid, advanceSchedule, advanceBalance, AREAS, ROLE_ACCESS, COLL_AREA, resolveAccess, todayStr, deepMerge };
+  const api = { ENDED, ACTIVE, STATUSES, DEFAULT_SETTINGS, ITEM_CODES, itemName, settingsFor, paydays, buildAttendance, compute, roundTo, parseCSV, toCSV, normDateTime, daysInMonth, ymd, dow, displayName, wageAt, parseWageGrid, advanceSchedule, advanceBalance, computeCommission, AREAS, ROLE_ACCESS, COLL_AREA, resolveAccess, todayStr, deepMerge };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PayrollCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

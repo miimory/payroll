@@ -186,6 +186,20 @@ t('เบิกล่วงหน้า: ไม่ใช่รายได้ �
   const last = run(2026, 12, Object.assign({}, e, { status: 'ลาออก', endDate: '2026-12-20' }), big);
   assert.strictEqual(last.w2.net, 0); assert.ok(last.advanceUnrecovered > 0); assert.ok(last.warnings.some(w => /หักจากงวดสุดท้ายไม่หมด/.test(w)));
 });
+t('ค่าคอมมิชชั่น: กอง = ยอดขาย × อัตรา, แบบเปอร์เซ็นต์ / แบบสัดส่วนแบ่งส่วนที่เหลือ, หักขาดงาน ÷ 30 (ตามชีตต้นแบบ)', () => {
+  const rows = [{ empId: 'K1', mode: 'pct', pct: 10 }, { empId: 'K2', mode: 'pct', pct: 10 }, { empId: 'K3', mode: 'pct', pct: 9, absentDays: 1 },
+    { empId: 'K4', mode: 'share', pct: 10, absentDays: 1 }, { empId: 'K5', mode: 'share', pct: 10, absentDays: 4.5 }, { empId: 'K6', mode: 'share', pct: 14 },
+    { empId: 'K7', mode: 'share', pct: 66 }];
+  const r = C.computeCommission({ sales: 330490, ratePct: 2.5, target: 310000, rows });
+  assert.strictEqual(r.pool, 8262.25); assert.strictEqual(Math.round(r.achievement * 10000) / 100, 106.61);
+  assert.deepStrictEqual(r.rows.map(x => x.pay), [826, 826, 719, 567, 499, 821, 3872]);
+  assert.strictEqual(r.warnings.length, 0);
+  assert.ok(C.computeCommission({ sales: 1000, ratePct: 10, rows: [{ mode: 'share', pct: 50 }] }).warnings.some(w => /สัดส่วน/.test(w)));
+});
+t('สิทธิ์คำนวณค่าคอมมิชชั่นอยู่ในหน้าผู้ใช้และสิทธิ์ และตรงกับ Code.gs', () => {
+  assert.ok(C.AREAS.some(a => a[0] === 'commission')); assert.strictEqual(C.COLL_AREA.commissions, 'commission');
+  assert.strictEqual(C.resolveAccess('Approver', [], null).commission, 1);
+});
 t('พนักงานสถานะลาออกที่ไม่มีวันที่สิ้นสุด ไม่ถูกคำนวณ', () => {
   const e = { id: 'X1', firstName: 'ออก', type: 'monthly', salary: 10000, startDate: '2020-01-01', status: 'ลาออก' };
   assert.strictEqual(C.compute({ year: 2026, month: 11, employees: [e], leaves: [], items: [], holidays: [], attendance: [] }).rows.length, 0);
