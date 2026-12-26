@@ -83,3 +83,4 @@ td.hot,.hot{color:var(--claret);font-weight:700}li.hot{background:var(--warn);bo
 p.warn{background:var(--warn);border-left:4px solid var(--yellow);padding:8px 12px;border-radius:6px}
 table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 8px}table.dedgrid input.pending{background:var(--warn)}
 .tag{white-space:nowrap}td.nw,.nw{white-space:nowrap}
+label.opt{display:flex;gap:10px;align-items:center;margin:6px 0;cursor:pointer}label.opt input{width:20px;height:20px;min-height:0;flex:none;margin:0}

@@ -408,7 +408,7 @@
       (edit ? `<section class="panel"><h2>นำเข้าข้อมูลสแกนลายนิ้วมือ</h2>
       <p class="muted">รองรับไฟล์ GLG_xxx.TXT จากเครื่องสแกน (คอลัมน์ EnNo + DateTime) และ CSV / XLSX ระบบจับคู่รหัสกับ "รหัสในเครื่องสแกน" ของพนักงาน ตัดแถวซ้ำ และไม่ทับข้อมูลวันที่นำเข้าแล้ว</p>
       <div class="bar"><input type="file" id="scan-file" accept=".txt,.csv,.tsv,.xlsx,.xls,text/csv,text/plain"><button data-act="att-add">+ ลงเวลาเอง</button>
-      <button data-act="att-ot-all">อนุมัติ OT ตามเครื่องแนะนำ (ที่ยังไม่ตรวจ)</button></div><div id="scan-preview"></div></section>` : '') +
+      <button data-act="att-ot-all">อนุมัติ OT ตามเครื่องแนะนำ (ที่ยังไม่ตรวจ)</button>${can('*') ? '<button data-act="att-clear-all">ล้างข้อมูลลงเวลา…</button>' : ''}</div><div id="scan-preview"></div></section>` : '') +
       `<h2>รายการลงเวลา ${errs.length ? `<span class="tag bad">ผิดพลาด ${errs.length}</span>` : ''}</h2>
       <div class="bar"><select id="att-dept" aria-label="แผนก"><option value="">ทุกแผนก</option>${depts.map(d => `<option ${ui.attDept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
       <select id="att-flt" aria-label="สถานะ">${Object.entries(FLT).map(([k, l]) => `<option value="${k}" ${(ui.attFlt || '') === k ? 'selected' : ''}>${l}${k ? ` (${monthAtt.filter(fltFn[k]).length})` : ''}</option>`).join('')}</select>
@@ -430,6 +430,30 @@
     for (const [sel, k] of [['#att-dept', 'attDept'], ['#att-flt', 'attFlt'], ['#att-day', 'attDay']]) { const el = $(sel); if (el) el.addEventListener('change', e => { ui[k] = e.target.value; rerender(); }); }
     const f = $('#scan-file'); if (f) f.addEventListener('change', () => f.files[0] && readScanFile(f.files[0]));
   };
+  // ล้างข้อมูลลงเวลา (Admin) — เวอร์ชัน Apps Script สำรองชีตไว้ก่อนเสมอ
+  async function clearAttendance() {
+    const all = db().attendance, month = all.filter(a => a.date.startsWith(ui.ym));
+    const scanLv = ym => db().leaves.filter(l => l.source === 'scan' && (!ym || String(l.date).startsWith(ym)));
+    const r = await modal('ล้างข้อมูลลงเวลา', `<p>เลือกขอบเขตที่จะลบ:</p>
+      <p><label class="opt"><input type="radio" name="scope" value="month" checked> เฉพาะ ${esc(thMonth(ui.ym))} (${month.length} รายการ)</label>
+      <label class="opt"><input type="radio" name="scope" value="all"> ทั้งหมดทุกเดือน (${all.length} รายการ)</label></p>
+      <p><label class="opt"><input type="checkbox" id="clr-lv" checked> ลบใบลาที่ระบบสร้างจากเวลาสแกนด้วย (เดือนนี้ ${scanLv(ui.ym).length} · ทั้งหมด ${scanLv('').length})</label></p>
+      <p class="warn">${isGAS ? 'ระบบจะสำรองชีต attendance (และ leaves) ไว้ในไฟล์ฐานข้อมูลก่อนลบ ' : ''}งวดที่อนุมัติหรือล็อกแล้วยังเก็บยอดเดิมไว้ ไม่เปลี่ยน · พิมพ์ <b>ลบ</b> เพื่อยืนยัน</p>
+      <input id="clr-ok" autocomplete="off" aria-label="พิมพ์ ลบ เพื่อยืนยัน">`, [['cancel', 'ยกเลิก'], ['ok', 'ล้างข้อมูล', 'primary']]);
+    if (r.value !== 'ok') return;
+    if (r.form.querySelector('#clr-ok').value.trim() !== 'ลบ') return toast('ยังไม่ได้ยืนยัน (พิมพ์คำว่า ลบ)', true);
+    const ym = r.form.querySelector('input[name=scope]:checked').value === 'month' ? ui.ym : '';
+    const withLv = r.form.querySelector('#clr-lv').checked;
+    const inScope = x => !ym || String(x.date).startsWith(ym);
+    const nAtt = all.filter(inScope).length, nLv = withLv ? scanLv(ym).length : 0;
+    const aud = { id: uid(), at: new Date().toISOString(), user: Store.me.email, action: `ล้างข้อมูลลงเวลา ${ym ? thMonth(ym) : 'ทั้งหมด'} ${nAtt} รายการ${withLv ? ` + ใบลาจากสแกน ${nLv}` : ''}`, entity: 'attendance', ids: ym || 'all', count: nAtt + nLv };
+    let backup = '';
+    if (isGAS) { const res = await gas('apiClearAttendance', { ym, scanLeaves: withLv }, aud); backup = res.backup; }
+    Store.db.attendance = Store.db.attendance.filter(x => !inScope(x));
+    if (withLv) Store.db.leaves = Store.db.leaves.filter(l => !(l.source === 'scan' && inScope(l)));
+    Store.db.audit.push(aud); Store.save();
+    toast(`ลบลงเวลา ${nAtt} รายการ${withLv ? ` · ใบลาจากสแกน ${nLv}` : ''}${backup ? ` · สำรองที่ชีต ${backup}` : ''}`); rerender();
+  }
   let scanState = null;
   async function readScanFile(file) {
     let rows;
@@ -1057,6 +1081,7 @@
     month: el => { ui.ym = addMonth(ui.ym, Number(el.dataset.k)); rerender(); },
     period: el => { ui.period = el.dataset.p; rerender(); },
     'att-sort': el => { const k = el.dataset.k; ui.attSort = ui.attSort && ui.attSort.k === k ? { k, dir: -ui.attSort.dir } : { k, dir: 1 }; rerender(); },
+    'att-clear-all': clearAttendance,
     'att-clear': () => { ui.attDept = ui.attFlt = ui.attDay = ui.attEmp = ''; rerender(); },
     'emp-sort': el => { const k = el.dataset.k; ui.empSort = ui.empSort && ui.empSort.k === k ? { k, dir: -ui.empSort.dir } : { k, dir: 1 }; rerender(); },
     'lv-bulk': el => bulkLeave(el.dataset.op), 'wage-adjust': adjustWage, 'ded-save': saveDedGrid, 'wage-import': importWages,

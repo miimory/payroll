@@ -175,6 +175,37 @@ function apiRemove(coll, ids, audit) {
   } finally { lock.releaseLock(); }
 }
 
+/** ล้างข้อมูลลงเวลา (Admin): สำรองชีตก่อน แล้วลบ ทั้งหมดหรือเฉพาะเดือน · ไม่แตะงวดที่อนุมัติ/ล็อก (ยอดในงวดเก็บเป็น snapshot แล้ว) */
+function apiClearAttendance(opts, audit) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = db_();
+    const me = me_();
+    if (me.role !== 'Admin') throw new Error('เฉพาะ Admin ล้างข้อมูลลงเวลาได้');
+    const ym = (opts && opts.ym) || '';
+    const stamp = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd_HHmm');
+    const inScope = r => !ym || String(r.date || '').slice(0, 7) === ym;
+    const clear = (coll, match) => {
+      const sh = sheet_(ss, coll);
+      const n = sh.getLastRow() - 1;
+      if (n < 1) return 0;
+      sh.copyTo(ss).setName(coll + '_backup_' + stamp);
+      const rows = sh.getRange(2, 1, n, 5).getValues();
+      const keep = rows.filter(row => { let r = null; try { r = JSON.parse(row[1]); } catch (e) { return true; } return !(r && match(r)); });
+      const removed = rows.length - keep.length;
+      sh.getRange(2, 1, n, 5).clearContent();
+      if (keep.length) sh.getRange(2, 1, keep.length, 5).setValues(keep);
+      if (sh.getLastRow() > keep.length + 1) sh.deleteRows(keep.length + 2, sh.getLastRow() - keep.length - 1);
+      return removed;
+    };
+    const att = clear('attendance', inScope);
+    const lv = opts && opts.scanLeaves ? clear('leaves', r => r.source === 'scan' && inScope(r)) : 0;
+    if (audit) { audit.user = me.email; audit.action += ' · สำรองไว้ที่ชีต attendance_backup_' + stamp; audit.count = att + lv; appendAudit_(ss, audit); }
+    return { attendance: att, leaves: lv, backup: 'attendance_backup_' + stamp };
+  } finally { lock.releaseLock(); }
+}
+
 function apiAudit(audit) { const ss = db_(); audit.user = me_().email; appendAudit_(ss, audit); return true; }
 function appendAudit_(ss, a) {
   const sh = sheet_(ss, 'audit');
