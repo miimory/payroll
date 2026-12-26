@@ -167,6 +167,19 @@ t('ครึ่งวัน/เต็มวัน: ออกหลัง 12:00 =
   const l = one('11:20', '17:30'); assert.strictEqual(l.autoLeave.days, 0.5); assert.ok(l.autoLeave.needsCheck); assert.strictEqual(l.lateMin, 0);
   const s = one('08:12', '17:31'); const g = one('08:00', '17:10'); assert.ok(!g.autoLeave); assert.ok(!s.autoLeave); assert.strictEqual(s.lateMin, 7);
 });
+t('สแกนซ้ำ: จับ 4 ครั้งหลักตามช่วงเวลา เลือกเวลาที่ใกล้เวลาหลักที่สุด', () => {
+  const emp = [{ id: 'E2', scanId: '2', group: 'tech' }];
+  const run = ts => C.buildAttendance(ts.map(t => ({ scanId: '2', dateTime: '2026-11-03 ' + t })), emp, [C.DEFAULT_SETTINGS], []).records[0];
+  const r = run(['07:28', '07:29', '07:55', '11:45', '12:05', '12:50', '12:52', '17:31', '17:35']);
+  assert.deepStrictEqual([r.in, r.breakOut, r.breakIn, r.out], ['07:28', '12:05', '12:50', '17:31']);
+  assert.strictEqual(r.lunchMin, 45); assert.ok(r.notes.some(n => /สแกนเกิน 07:55, 11:45/.test(n)));
+  const ot = run(['07:30', '12:00', '12:45', '17:30', '19:05']);
+  assert.strictEqual(ot.out, '19:05'); assert.strictEqual(ot.otApproved, 1.5);
+  const fo = run(['07:30', '12:00', '12:45']); assert.ok(fo.flags.includes('missing_out')); assert.strictEqual(fo.breakIn, '12:45');
+  const fi = run(['12:00', '12:45', '17:30']); assert.ok(fi.flags.includes('missing_in')); assert.strictEqual(fi.out, '17:30');
+  const pm = run(['13:00', '17:30']); assert.strictEqual(pm.in, '13:00'); assert.strictEqual(pm.autoLeave.days, 0.5);
+  const nb = run(['07:30', '12:00', '17:30']); assert.ok(nb.flags.includes('odd_punches')); assert.strictEqual(nb.out, '17:30');
+});
 t('อ่านไฟล์เครื่องสแกน GLG (คั่นด้วย tab)', () => {
   const txt = 'No\tTMNo\tEnNo\tName\tINOUT\tMode\tDateTime\r\n1\t1\t17\t\t0\t1\t2026/10/31 07:26:49\r\n2\t1\t19\t\t0\t1\t2026/10/31 07:29:14\r\n';
   const rows = C.parseCSV(txt);

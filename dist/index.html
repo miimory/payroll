@@ -135,7 +135,7 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
     hoursPerDay: 8,            // ค่าจ้างต่อชั่วโมง = อัตรารายวัน / hoursPerDay
     freeSundaysPerMonth: 2,    // อาทิตย์ที่ไม่หัก (ชีตเดิม: หัก 2 วันเมื่อมี 4 อาทิตย์, 3 วันเมื่อมี 5)
     ot: { multiplier: 1, roundStep: 10, roundMode: 'round', minMinutes: 30, blockMinutes: 30, autoApprove: true },
-    attendance: { dupMinutes: 10, halfDayOutFrom: '12:00', lateHalfDayFrom: '11:00', earlyOutGraceMin: 30, autoLeaveType: 'ลากิจ' },
+    attendance: { dupMinutes: 10, lunchFrom: '11:30', lunchTo: '14:00', lunchTarget: '12:00', breakInMaxMin: 120, outFrom: '16:30', halfDayOutFrom: '12:00', lateHalfDayFrom: '11:00', earlyOutGraceMin: 30, autoLeaveType: 'ลากิจ' },
     dailyPaidSundays: 2,       // รายวัน: ค่าแรงพิเศษ (วันอาทิตย์) ทุกเดือน
     sso: { enabled: true, ratePct: 5, minBase: 1650, maxBase: 17500, includeOtherIncome: false, prorate: true, roundMode: 'none' },
     welfare: { enabled: false, ratePct: 0 },
@@ -245,22 +245,46 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
     for (const [id, g] of groups) {
       const s = settingsFor(settingsVersions, g.date);
       const grp = s.groups.find(x => x.id === g.emp.group) || s.groups[0];
-      // สแกนซ้ำ (ห่างกันไม่เกิน dupMinutes) ใช้เวลาแรกสุด
-      const dupMin = s.attendance.dupMinutes;
-      const mins = [...new Set(g.times)].map(toMin).sort((a, b) => a - b)
-        .filter((m, i, arr) => i === 0 || m - arr[i - 1] > dupMin);
+      const A = Object.assign({}, DEFAULT_SETTINGS.attendance, s.attendance);
+      // สแกนซ้ำ (ห่างกันไม่เกิน dupMinutes) รวมเป็นกลุ่มเดียว ใช้เวลาแรกสุดของกลุ่ม
+      const dupMin = A.dupMinutes;
+      const all = [...new Set(g.times)].map(toMin).sort((a, b) => a - b);
+      const mins = all.filter((m, i, arr) => i === 0 || m - arr[i - 1] > dupMin);
       const rec = { id, empId: g.emp.id, date: g.date, punches: mins.map(fromMin), source: 'scan', flags: [], notes: [] };
-      // 4 ครั้ง: เข้า / พัก / เข้าหลังพัก / ออก
-      const n = mins.length;
-      const A = s.attendance, near = (a, b) => b - a <= grp.lunchMin + 30;
-      // ลืมสแกนเข้า: สแกนครั้งเดียวหลัง 12:00 หรือ 3 ครั้งที่ 2 ครั้งแรกเป็นช่วงพักหลังเวลาลาครึ่งวัน
-      const forgotIn = (n === 1 && mins[0] >= toMin(A.halfDayOutFrom)) || (n === 3 && mins[0] >= toMin(A.lateHalfDayFrom) && near(mins[0], mins[1]) && !near(mins[1], mins[2]));
-      if (forgotIn) {
+      // 4 ครั้งหลัก จับตามช่วงเวลา: เข้า (ก่อนพักเที่ยง) / พัก (lunchFrom–lunchTo) / เข้าหลังพัก (พัก + 30 นาที ถึง + breakInMaxMin) / ออก (ตั้งแต่ outFrom)
+      // ในแต่ละช่วงเลือกเวลาที่ใกล้เวลาหลักที่สุด (เข้า = เวลาเริ่มงานของแผนก, พัก = lunchTarget, เข้าหลังพัก = พัก + เวลาพักของแผนก); เวลาออกใช้ครั้งสุดท้าย (นับ OT)
+      const L1 = toMin(A.lunchFrom), L2 = toMin(A.lunchTo), OF = toMin(A.outFrom);
+      const closest = (arr, t) => arr.reduce((b, m) => b == null || Math.abs(m - t) < Math.abs(b - t) ? m : b, null);
+      const used = new Set(), take = m => { if (m != null) used.add(m); return m; };
+      let inM = take(closest(mins.filter(m => m < L1), toMin(grp.checkinFrom)));
+      let bo = take(closest(mins.filter(m => m >= L1 && m < L2 && !used.has(m)), toMin(A.lunchTarget)));
+      let bi = bo != null ? take(closest(mins.filter(m => m > bo + dupMin && m <= bo + A.breakInMaxMin && m < OF && !used.has(m)), bo + grp.lunchMin)) : null;
+      // พักนอกช่วง (หลัง lunchTo แต่ก่อนเวลาออก): ถ้ามี 2 ครั้งห่างกันไม่เกิน breakInMaxMin ให้ถือเป็นพัก
+      if (bo == null) {
+        const mid = mins.filter(m => m >= L2 && m < OF && !used.has(m));
+        for (let i = 0; i + 1 < mid.length; i++) if (mid[i + 1] - mid[i] <= A.breakInMaxMin) { bo = take(mid[i]); bi = take(mid[i + 1]); rec.notes.push('พักนอกช่วงเวลาพักเที่ยง'); break; }
+      }
+      const late = mins.filter(m => m >= OF && !used.has(m));
+      let outM = take(late.length ? late[late.length - 1] : null);
+      // ไม่มีเวลาออกในช่วงเลิกงาน: ครั้งสุดท้ายหลังพัก/หลังเข้างาน = ออกก่อนเวลา
+      if (outM == null) {
+        const after = mins.filter(m => !used.has(m) && m > Math.max(inM ?? -1, bi ?? bo ?? -1));
+        if (after.length) outM = take(after[after.length - 1]);
+      }
+      // มีเข้าเช้า + สแกนครั้งเดียวช่วงพัก แล้วไม่มีอะไรอีก = ออกตอนพักเที่ยง (กลับก่อนเวลา)
+      if (outM == null && inM != null && bo != null && bi == null) { outM = bo; bo = null; }
+      // ไม่มีเวลาเข้าช่วงเช้า: ถ้ามีแค่ครั้งเดียวในช่วงพักและไม่มีเข้าหลังพัก = มาสาย (เข้างานช่วงบ่าย)
+      if (inM == null && bo != null && bi == null) { inM = bo; bo = null; }
+      const extra = mins.filter(m => !used.has(m));
+      if (extra.length) rec.notes.push(`สแกนเกิน ${extra.map(fromMin).join(', ')}`);
+      if (all.length > mins.length) rec.notes.push(`สแกนซ้ำ ${all.length - mins.length} ครั้ง (ใช้เวลาแรกสุด)`);
+      if (inM == null) {
         rec.flags.push('missing_in');
-        rec.out = fromMin(mins[n - 1]);
-        if (n === 3) { rec.breakOut = fromMin(mins[0]); rec.breakIn = fromMin(mins[1]); rec.lunchMin = mins[1] - mins[0]; }
+        if (bo != null) rec.breakOut = fromMin(bo);
+        if (bi != null) { rec.breakIn = fromMin(bi); rec.lunchMin = bi - bo; }
+        if (outM != null) rec.out = fromMin(outM);
         rec.lateMin = 0;
-        const after = mins[n - 1] - toMin(grp.end);
+        const after = outM != null ? outM - toMin(grp.end) : 0;
         rec.otSuggested = after >= s.ot.minMinutes ? Math.floor(after / s.ot.blockMinutes) * s.ot.blockMinutes / 60 : 0;
         rec.otApproved = s.ot.autoApprove ? rec.otSuggested : null;
         rec.dayFraction = 1;
@@ -270,17 +294,13 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
         records.push(rec);
         continue;
       }
-      rec.in = fromMin(mins[0]);
-      // 3 ครั้งที่ครั้งที่ 3 อยู่ช่วงพัก (ห่างจากครั้งที่ 2 ไม่เกินเวลาพัก + 30 นาที) = ลืมสแกนออก
-      const forgotOut = n === 3 && near(mins[1], mins[2]);
-      if (n >= 2 && !forgotOut) rec.out = fromMin(mins[n - 1]); else rec.flags.push('missing_out');
-      if (n >= 3) rec.breakOut = fromMin(mins[1]);
-      if (n >= 4 || forgotOut) { rec.breakIn = fromMin(mins[2]); rec.lunchMin = mins[2] - mins[1]; }
-      if (n === 3 && !forgotOut) rec.flags.push('odd_punches');
-      if (n > 4) rec.notes.push(`สแกน ${n} ครั้ง (ใช้ครั้งแรก/2/3/สุดท้าย)`);
+      rec.in = fromMin(inM);
+      if (outM != null) rec.out = fromMin(outM); else rec.flags.push('missing_out');
+      if (bo != null) rec.breakOut = fromMin(bo);
+      if (bi != null) { rec.breakIn = fromMin(bi); rec.lunchMin = bi - bo; }
+      if (rec.out && ((bo != null) !== (bi != null))) rec.flags.push('odd_punches');
       if (rec.lunchMin > grp.lunchMin) rec.notes.push(`พักเกิน ${rec.lunchMin - grp.lunchMin} นาที`);
       // ครึ่งวัน / เต็มวัน
-      const inM = mins[0], outM = rec.out ? toMin(rec.out) : null;
       let leave = 0, needsCheck = false; const why = [];
       if (outM != null && outM < toMin(grp.end) - (A.earlyOutGraceMin || 0)) {
         if (outM >= toMin(A.halfDayOutFrom)) { leave += 0.5; why.push(`ออก ${fromMin(outM)} ก่อนเวลาเลิกงาน = ลาครึ่งวัน`); }
@@ -299,7 +319,7 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
       rec.otApproved = s.ot.autoApprove ? rec.otSuggested : null;
       if (dow(g.date) === 0) rec.flags.push('sunday');
       if (existingKeys.has(id)) rec.duplicateOfExisting = true;
-      for (const f of rec.flags) if (f !== 'sunday') errors.push({ type: f, empId: rec.empId, date: rec.date, msg: f === 'missing_out' ? 'ไม่มีเวลาออก (ลืมสแกนออก?)' : 'สแกน 3 ครั้ง (ขาดเวลาพักหรือเข้าหลังพัก)' });
+      for (const f of rec.flags) if (f !== 'sunday') errors.push({ type: f, empId: rec.empId, date: rec.date, msg: f === 'missing_out' ? 'ไม่มีเวลาออก (ลืมสแกนออก?)' : bo == null ? 'ไม่มีเวลาพักเที่ยง' : 'ไม่มีเวลาเข้าหลังพัก' });
       records.push(rec);
     }
     records.sort((a, b) => a.id.localeCompare(b.id));
@@ -999,9 +1019,19 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
 
   /* ----- ลงเวลา ----- */
   R.attendance = () => {
-    const att = db().attendance.filter(a => a.date.startsWith(ui.ym) && (!ui.attEmp || a.empId === ui.attEmp))
-      .sort((a, b) => (a.date + a.empId).localeCompare(b.date + b.empId));
-    const errs = att.filter(a => (a.flags || []).some(f => f !== 'sunday') && !a.resolved);
+    ui.attSort = ui.attSort || { k: 'date', dir: 1 };
+    const isErr = a => (a.flags || []).some(f => f !== 'sunday') && !a.resolved;
+    const grpOf = a => settingsNow().groups.find(g => g.id === (empById(a.empId) || {}).group) || {};
+    const FLT = { '': 'ทุกสถานะ', err: 'ผิดพลาด', late: 'มาสาย', ot: 'มี OT', leave: 'ลาจากเวลาสแกน', lunch: 'พักเกิน', sunday: 'วันอาทิตย์' };
+    const fltFn = { err: isErr, late: a => a.lateMin > 0, ot: a => (a.otApproved ?? a.otSuggested) > 0, leave: a => !!a.autoLeave, lunch: a => a.lunchMin > (grpOf(a).lunchMin || 45), sunday: a => C.dow(a.date) === 0 };
+    const monthAtt = db().attendance.filter(a => a.date.startsWith(ui.ym));
+    const depts = [...new Set(db().employees.map(e => e.dept || ''))].filter(Boolean).sort();
+    const ATT_COLS = [['date', 'วันที่', a => a.date + a.empId], ['emp', 'พนักงาน', a => empName(a.empId)], ['dept', 'แผนก', a => (empById(a.empId) || {}).dept || ''], ['in', 'เข้า', a => a.in || ''], ['breakOut', 'พัก', a => a.breakOut || ''],
+      ['breakIn', 'เข้าหลังพัก', a => a.breakIn || ''], ['out', 'ออก', a => a.out || ''], ['lunch', 'พัก (นาที)', a => a.lunchMin ?? -1], ['late', 'สาย (นาที)', a => a.lateMin || 0], ['ot', 'OT อนุมัติ (ชม.)', a => +(a.otApproved ?? 0)], ['st', 'สถานะ / หมายเหตุ', a => (isErr(a) ? 2 : 0) + (a.autoLeave ? 1 : 0)]];
+    const sc = ATT_COLS.find(c => c[0] === ui.attSort.k) || ATT_COLS[0];
+    const att = monthAtt.filter(a => (!ui.attEmp || a.empId === ui.attEmp) && (!ui.attDept || (empById(a.empId) || {}).dept === ui.attDept) && (!ui.attFlt || fltFn[ui.attFlt](a)) && (!ui.attDay || a.date === ui.attDay))
+      .sort((a, b) => { const x = sc[2](a), y = sc[2](b); const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'th'); return (c || (a.date + a.empId).localeCompare(b.date + b.empId)) * ui.attSort.dir; });
+    const errs = monthAtt.filter(isErr);
     const edit = can('attendance');
     return monthBar(`<select id="att-emp">${empOptions(true).map(([v, l]) => `<option value="${esc(v)}" ${v === ui.attEmp ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`) +
       (edit ? `<section class="panel"><h2>นำเข้าข้อมูลสแกนลายนิ้วมือ</h2>
@@ -1009,19 +1039,24 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
       <div class="bar"><input type="file" id="scan-file" accept=".txt,.csv,.tsv,.xlsx,.xls,text/csv,text/plain"><button data-act="att-add">+ ลงเวลาเอง</button>
       <button data-act="att-ot-all">อนุมัติ OT ตามเครื่องแนะนำ (ที่ยังไม่ตรวจ)</button></div><div id="scan-preview"></div></section>` : '') +
       `<h2>รายการลงเวลา ${errs.length ? `<span class="tag bad">ผิดพลาด ${errs.length}</span>` : ''}</h2>
-      <p class="muted small">สแกน 4 ครั้ง: เข้า · พัก · เข้าหลังพัก · ออก (สแกนซ้ำใช้เวลาแรกสุด) · สายนับหลังเวลาเช็กอินสุดท้ายของกลุ่ม · ออกหลังเวลาเลิกงาน = OT อนุมัติอัตโนมัติ (แก้ได้)</p>
-      <div class="scroll"><table class="stack"><thead><tr><th>วันที่</th><th>พนักงาน</th><th>เข้า</th><th>พัก</th><th>เข้าหลังพัก</th><th>ออก</th><th class="r">พัก (นาที)</th><th class="r">สาย (นาที)</th><th class="r">OT อนุมัติ (ชม.)</th><th>สถานะ / หมายเหตุ</th><th></th></tr></thead><tbody>
-      ${att.map(a => { const bad = (a.flags || []).filter(f => f !== 'sunday'); const grp = (settingsNow().groups.find(g => g.id === (empById(a.empId) || {}).group) || {}); return `<tr class="${bad.length && !a.resolved ? 'warn' : ''}"><td>${thDate(a.date)}${C.dow(a.date) === 0 ? ' <span class="tag">อา.</span>' : ''}</td><td>${esc(empName(a.empId))}</td>
+      <div class="bar"><select id="att-dept" aria-label="แผนก"><option value="">ทุกแผนก</option>${depts.map(d => `<option ${ui.attDept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
+      <select id="att-flt" aria-label="สถานะ">${Object.entries(FLT).map(([k, l]) => `<option value="${k}" ${(ui.attFlt || '') === k ? 'selected' : ''}>${l}${k ? ` (${monthAtt.filter(fltFn[k]).length})` : ''}</option>`).join('')}</select>
+      <input type="date" id="att-day" aria-label="วันที่" value="${esc(ui.attDay || '')}" min="${ui.ym}-01" max="${ui.ym}-31">${ui.attDept || ui.attFlt || ui.attDay || ui.attEmp ? '<button data-act="att-clear">ล้างตัวกรอง</button>' : ''}
+      <span class="muted small">แสดง ${att.length} จาก ${monthAtt.length} รายการ · กดหัวตารางเพื่อเรียง</span></div>
+      <p class="muted small">สแกน 4 ครั้ง จับตามช่วงเวลา: เข้า (ก่อน ${esc(settingsNow().attendance.lunchFrom || '11:30')}) · พัก (${esc(settingsNow().attendance.lunchFrom || '11:30')}–${esc(settingsNow().attendance.lunchTo || '14:00')}) · เข้าหลังพัก · ออก (ตั้งแต่ ${esc(settingsNow().attendance.outFrom || '16:30')}) · สแกนซ้ำหลายครั้งใช้เวลาที่ใกล้เวลาหลักที่สุด (กดซ้ำติดกันใช้ครั้งแรก) · สายนับหลังเวลาเช็กอินสุดท้ายของกลุ่ม · ออกหลังเวลาเลิกงาน = OT อนุมัติอัตโนมัติ (แก้ได้)</p>
+      <div class="scroll"><table class="stack"><thead><tr>${ATT_COLS.map(([k, l]) => `<th class="${['lunch', 'late', 'ot'].includes(k) ? 'r' : ''}"><button class="th" data-act="att-sort" data-k="${k}">${l}${ui.attSort.k === k ? (ui.attSort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`).join('')}<th></th></tr></thead><tbody>
+      ${att.map(a => { const bad = (a.flags || []).filter(f => f !== 'sunday'); const grp = (settingsNow().groups.find(g => g.id === (empById(a.empId) || {}).group) || {}); return `<tr class="${bad.length && !a.resolved ? 'warn' : ''}"><td>${thDate(a.date)}${C.dow(a.date) === 0 ? ' <span class="tag">อา.</span>' : ''}</td><td>${esc(empName(a.empId))}</td><td>${esc((empById(a.empId) || {}).dept || '')}</td>
       <td>${esc(a.in || '—')}</td><td>${esc(a.breakOut || '—')}</td><td>${esc(a.breakIn || '—')}</td><td>${esc(a.out || '—')}</td>
       <td class="r ${a.lunchMin > (grp.lunchMin || 45) ? 'hot' : ''}">${a.lunchMin ?? ''}</td><td class="r ${a.lateMin ? 'hot' : ''}">${a.lateMin || ''}</td>
       <td class="r">${edit ? `<input class="num" type="number" step="0.5" min="0" data-chg="att-ot" data-id="${esc(a.id)}" value="${a.otApproved ?? ''}" placeholder="${a.otSuggested || 0}" aria-label="OT อนุมัติ">` : (a.otApproved ?? '')}</td>
-      <td>${bad.map(f => `<span class="tag bad">${{ missing_out: 'ไม่มีเวลาออก', missing_in: 'ไม่มีเวลาเข้า', odd_punches: 'สแกน 3 ครั้ง' }[f] || esc(f)}</span>`).join('')}${a.autoLeave ? `<span class="tag ${a.autoLeave.needsCheck ? 'bad' : ''}">ลา ${num(a.autoLeave.days)} วัน</span>` : ''}${a.resolved ? '<span class="tag ok">แก้แล้ว</span>' : ''}${a.source === 'manual' ? '<span class="tag">กรอกเอง</span>' : ''}
+      <td>${bad.map(f => `<span class="tag bad">${{ missing_out: 'ไม่มีเวลาออก', missing_in: 'ไม่มีเวลาเข้า', odd_punches: a.breakOut ? 'ไม่มีเข้าหลังพัก' : 'ไม่มีเวลาพัก' }[f] || esc(f)}</span>`).join('')}${a.autoLeave ? `<span class="tag ${a.autoLeave.needsCheck ? 'bad' : ''}">ลา ${num(a.autoLeave.days)} วัน</span>` : ''}${a.resolved ? '<span class="tag ok">แก้แล้ว</span>' : ''}${a.source === 'manual' ? '<span class="tag">กรอกเอง</span>' : ''}
         <div class="small muted">${esc([...(a.notes || []), a.autoLeave ? a.autoLeave.reason : ''].filter(Boolean).join(' · '))}</div></td>
-      <td>${edit ? `<button data-act="att-edit" data-id="${esc(a.id)}">แก้ไข</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="11">ยังไม่มีข้อมูลเดือนนี้</td></tr>'}
+      <td>${edit ? `<button data-act="att-edit" data-id="${esc(a.id)}">แก้ไข</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="12">ไม่มีข้อมูลตามตัวกรอง</td></tr>'}
       </tbody></table></div>`;
   };
   AFTER.attendance = () => {
     $('#att-emp').addEventListener('change', e => { ui.attEmp = e.target.value; rerender(); });
+    for (const [sel, k] of [['#att-dept', 'attDept'], ['#att-flt', 'attFlt'], ['#att-day', 'attDay']]) { const el = $(sel); if (el) el.addEventListener('change', e => { ui[k] = e.target.value; rerender(); }); }
     const f = $('#scan-file'); if (f) f.addEventListener('change', () => f.files[0] && readScanFile(f.files[0]));
   };
   let scanState = null;
@@ -1581,6 +1616,10 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
     { k: 'dailyPaidSundays', label: 'รายวัน: ค่าแรงพิเศษ (วันอาทิตย์) ต่อเดือน (วัน)', type: 'number' },
     { k: 'ot.autoApprove', label: 'OT จากเวลาออกหลังเลิกงาน', type: 'check', text: 'อนุมัติอัตโนมัติ' },
     { k: 'attendance.dupMinutes', label: 'สแกนซ้ำภายใน (นาที) ใช้เวลาแรกสุด', type: 'number' },
+    { k: 'attendance.lunchFrom', label: 'ช่วงสแกนพักเที่ยง เริ่ม', type: 'time' }, { k: 'attendance.lunchTo', label: 'ช่วงสแกนพักเที่ยง ถึง', type: 'time' },
+    { k: 'attendance.lunchTarget', label: 'เวลาพักเที่ยงหลัก (ใช้เลือกเมื่อสแกนหลายครั้ง)', type: 'time' },
+    { k: 'attendance.breakInMaxMin', label: 'เข้าหลังพักต้องไม่เกิน (นาที หลังเวลาพัก)', type: 'number' },
+    { k: 'attendance.outFrom', label: 'ช่วงสแกนออกงาน เริ่ม', type: 'time' },
     { k: 'attendance.halfDayOutFrom', label: 'ออกก่อนเวลา ตั้งแต่เวลานี้ = ลาครึ่งวัน (ก่อนหน้า = ลาเต็มวัน)', type: 'time' },
     { k: 'attendance.lateHalfDayFrom', label: 'เข้างานตั้งแต่เวลานี้ = ลาครึ่งวัน', type: 'time' },
     { k: 'attendance.earlyOutGraceMin', label: 'ออกก่อนเลิกงานไม่เกิน (นาที) ไม่นับเป็นลา', type: 'number' },
@@ -1646,6 +1685,8 @@ table.dedgrid input.num{width:96px;min-height:36px;text-align:right;padding:4px 
   const ACT = {
     month: el => { ui.ym = addMonth(ui.ym, Number(el.dataset.k)); rerender(); },
     period: el => { ui.period = el.dataset.p; rerender(); },
+    'att-sort': el => { const k = el.dataset.k; ui.attSort = ui.attSort && ui.attSort.k === k ? { k, dir: -ui.attSort.dir } : { k, dir: 1 }; rerender(); },
+    'att-clear': () => { ui.attDept = ui.attFlt = ui.attDay = ui.attEmp = ''; rerender(); },
     'emp-sort': el => { const k = el.dataset.k; ui.empSort = ui.empSort && ui.empSort.k === k ? { k, dir: -ui.empSort.dir } : { k, dir: 1 }; rerender(); },
     'lv-bulk': el => bulkLeave(el.dataset.op), 'wage-adjust': adjustWage, 'ded-save': saveDedGrid, 'wage-import': importWages,
     'wage-csv': () => exportBox('salary-history.csv', C.toCSV([['มีผลตั้งแต่', 'รหัส', 'ชื่อ', 'ค่าแรงพื้นฐาน', 'รายรับอื่นๆ', 'เหตุผล', 'โดย'], ...db().employees.flatMap(e => (e.wageHistory || []).map(w => [w.effectiveFrom, e.id, C.displayName(e), w.salary, w.otherIncome, w.reason, w.by]))])),

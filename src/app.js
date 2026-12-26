@@ -390,9 +390,19 @@
 
   /* ----- ลงเวลา ----- */
   R.attendance = () => {
-    const att = db().attendance.filter(a => a.date.startsWith(ui.ym) && (!ui.attEmp || a.empId === ui.attEmp))
-      .sort((a, b) => (a.date + a.empId).localeCompare(b.date + b.empId));
-    const errs = att.filter(a => (a.flags || []).some(f => f !== 'sunday') && !a.resolved);
+    ui.attSort = ui.attSort || { k: 'date', dir: 1 };
+    const isErr = a => (a.flags || []).some(f => f !== 'sunday') && !a.resolved;
+    const grpOf = a => settingsNow().groups.find(g => g.id === (empById(a.empId) || {}).group) || {};
+    const FLT = { '': 'ทุกสถานะ', err: 'ผิดพลาด', late: 'มาสาย', ot: 'มี OT', leave: 'ลาจากเวลาสแกน', lunch: 'พักเกิน', sunday: 'วันอาทิตย์' };
+    const fltFn = { err: isErr, late: a => a.lateMin > 0, ot: a => (a.otApproved ?? a.otSuggested) > 0, leave: a => !!a.autoLeave, lunch: a => a.lunchMin > (grpOf(a).lunchMin || 45), sunday: a => C.dow(a.date) === 0 };
+    const monthAtt = db().attendance.filter(a => a.date.startsWith(ui.ym));
+    const depts = [...new Set(db().employees.map(e => e.dept || ''))].filter(Boolean).sort();
+    const ATT_COLS = [['date', 'วันที่', a => a.date + a.empId], ['emp', 'พนักงาน', a => empName(a.empId)], ['dept', 'แผนก', a => (empById(a.empId) || {}).dept || ''], ['in', 'เข้า', a => a.in || ''], ['breakOut', 'พัก', a => a.breakOut || ''],
+      ['breakIn', 'เข้าหลังพัก', a => a.breakIn || ''], ['out', 'ออก', a => a.out || ''], ['lunch', 'พัก (นาที)', a => a.lunchMin ?? -1], ['late', 'สาย (นาที)', a => a.lateMin || 0], ['ot', 'OT อนุมัติ (ชม.)', a => +(a.otApproved ?? 0)], ['st', 'สถานะ / หมายเหตุ', a => (isErr(a) ? 2 : 0) + (a.autoLeave ? 1 : 0)]];
+    const sc = ATT_COLS.find(c => c[0] === ui.attSort.k) || ATT_COLS[0];
+    const att = monthAtt.filter(a => (!ui.attEmp || a.empId === ui.attEmp) && (!ui.attDept || (empById(a.empId) || {}).dept === ui.attDept) && (!ui.attFlt || fltFn[ui.attFlt](a)) && (!ui.attDay || a.date === ui.attDay))
+      .sort((a, b) => { const x = sc[2](a), y = sc[2](b); const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'th'); return (c || (a.date + a.empId).localeCompare(b.date + b.empId)) * ui.attSort.dir; });
+    const errs = monthAtt.filter(isErr);
     const edit = can('attendance');
     return monthBar(`<select id="att-emp">${empOptions(true).map(([v, l]) => `<option value="${esc(v)}" ${v === ui.attEmp ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`) +
       (edit ? `<section class="panel"><h2>นำเข้าข้อมูลสแกนลายนิ้วมือ</h2>
@@ -400,19 +410,24 @@
       <div class="bar"><input type="file" id="scan-file" accept=".txt,.csv,.tsv,.xlsx,.xls,text/csv,text/plain"><button data-act="att-add">+ ลงเวลาเอง</button>
       <button data-act="att-ot-all">อนุมัติ OT ตามเครื่องแนะนำ (ที่ยังไม่ตรวจ)</button></div><div id="scan-preview"></div></section>` : '') +
       `<h2>รายการลงเวลา ${errs.length ? `<span class="tag bad">ผิดพลาด ${errs.length}</span>` : ''}</h2>
-      <p class="muted small">สแกน 4 ครั้ง: เข้า · พัก · เข้าหลังพัก · ออก (สแกนซ้ำใช้เวลาแรกสุด) · สายนับหลังเวลาเช็กอินสุดท้ายของกลุ่ม · ออกหลังเวลาเลิกงาน = OT อนุมัติอัตโนมัติ (แก้ได้)</p>
-      <div class="scroll"><table class="stack"><thead><tr><th>วันที่</th><th>พนักงาน</th><th>เข้า</th><th>พัก</th><th>เข้าหลังพัก</th><th>ออก</th><th class="r">พัก (นาที)</th><th class="r">สาย (นาที)</th><th class="r">OT อนุมัติ (ชม.)</th><th>สถานะ / หมายเหตุ</th><th></th></tr></thead><tbody>
-      ${att.map(a => { const bad = (a.flags || []).filter(f => f !== 'sunday'); const grp = (settingsNow().groups.find(g => g.id === (empById(a.empId) || {}).group) || {}); return `<tr class="${bad.length && !a.resolved ? 'warn' : ''}"><td>${thDate(a.date)}${C.dow(a.date) === 0 ? ' <span class="tag">อา.</span>' : ''}</td><td>${esc(empName(a.empId))}</td>
+      <div class="bar"><select id="att-dept" aria-label="แผนก"><option value="">ทุกแผนก</option>${depts.map(d => `<option ${ui.attDept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
+      <select id="att-flt" aria-label="สถานะ">${Object.entries(FLT).map(([k, l]) => `<option value="${k}" ${(ui.attFlt || '') === k ? 'selected' : ''}>${l}${k ? ` (${monthAtt.filter(fltFn[k]).length})` : ''}</option>`).join('')}</select>
+      <input type="date" id="att-day" aria-label="วันที่" value="${esc(ui.attDay || '')}" min="${ui.ym}-01" max="${ui.ym}-31">${ui.attDept || ui.attFlt || ui.attDay || ui.attEmp ? '<button data-act="att-clear">ล้างตัวกรอง</button>' : ''}
+      <span class="muted small">แสดง ${att.length} จาก ${monthAtt.length} รายการ · กดหัวตารางเพื่อเรียง</span></div>
+      <p class="muted small">สแกน 4 ครั้ง จับตามช่วงเวลา: เข้า (ก่อน ${esc(settingsNow().attendance.lunchFrom || '11:30')}) · พัก (${esc(settingsNow().attendance.lunchFrom || '11:30')}–${esc(settingsNow().attendance.lunchTo || '14:00')}) · เข้าหลังพัก · ออก (ตั้งแต่ ${esc(settingsNow().attendance.outFrom || '16:30')}) · สแกนซ้ำหลายครั้งใช้เวลาที่ใกล้เวลาหลักที่สุด (กดซ้ำติดกันใช้ครั้งแรก) · สายนับหลังเวลาเช็กอินสุดท้ายของกลุ่ม · ออกหลังเวลาเลิกงาน = OT อนุมัติอัตโนมัติ (แก้ได้)</p>
+      <div class="scroll"><table class="stack"><thead><tr>${ATT_COLS.map(([k, l]) => `<th class="${['lunch', 'late', 'ot'].includes(k) ? 'r' : ''}"><button class="th" data-act="att-sort" data-k="${k}">${l}${ui.attSort.k === k ? (ui.attSort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`).join('')}<th></th></tr></thead><tbody>
+      ${att.map(a => { const bad = (a.flags || []).filter(f => f !== 'sunday'); const grp = (settingsNow().groups.find(g => g.id === (empById(a.empId) || {}).group) || {}); return `<tr class="${bad.length && !a.resolved ? 'warn' : ''}"><td>${thDate(a.date)}${C.dow(a.date) === 0 ? ' <span class="tag">อา.</span>' : ''}</td><td>${esc(empName(a.empId))}</td><td>${esc((empById(a.empId) || {}).dept || '')}</td>
       <td>${esc(a.in || '—')}</td><td>${esc(a.breakOut || '—')}</td><td>${esc(a.breakIn || '—')}</td><td>${esc(a.out || '—')}</td>
       <td class="r ${a.lunchMin > (grp.lunchMin || 45) ? 'hot' : ''}">${a.lunchMin ?? ''}</td><td class="r ${a.lateMin ? 'hot' : ''}">${a.lateMin || ''}</td>
       <td class="r">${edit ? `<input class="num" type="number" step="0.5" min="0" data-chg="att-ot" data-id="${esc(a.id)}" value="${a.otApproved ?? ''}" placeholder="${a.otSuggested || 0}" aria-label="OT อนุมัติ">` : (a.otApproved ?? '')}</td>
-      <td>${bad.map(f => `<span class="tag bad">${{ missing_out: 'ไม่มีเวลาออก', missing_in: 'ไม่มีเวลาเข้า', odd_punches: 'สแกน 3 ครั้ง' }[f] || esc(f)}</span>`).join('')}${a.autoLeave ? `<span class="tag ${a.autoLeave.needsCheck ? 'bad' : ''}">ลา ${num(a.autoLeave.days)} วัน</span>` : ''}${a.resolved ? '<span class="tag ok">แก้แล้ว</span>' : ''}${a.source === 'manual' ? '<span class="tag">กรอกเอง</span>' : ''}
+      <td>${bad.map(f => `<span class="tag bad">${{ missing_out: 'ไม่มีเวลาออก', missing_in: 'ไม่มีเวลาเข้า', odd_punches: a.breakOut ? 'ไม่มีเข้าหลังพัก' : 'ไม่มีเวลาพัก' }[f] || esc(f)}</span>`).join('')}${a.autoLeave ? `<span class="tag ${a.autoLeave.needsCheck ? 'bad' : ''}">ลา ${num(a.autoLeave.days)} วัน</span>` : ''}${a.resolved ? '<span class="tag ok">แก้แล้ว</span>' : ''}${a.source === 'manual' ? '<span class="tag">กรอกเอง</span>' : ''}
         <div class="small muted">${esc([...(a.notes || []), a.autoLeave ? a.autoLeave.reason : ''].filter(Boolean).join(' · '))}</div></td>
-      <td>${edit ? `<button data-act="att-edit" data-id="${esc(a.id)}">แก้ไข</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="11">ยังไม่มีข้อมูลเดือนนี้</td></tr>'}
+      <td>${edit ? `<button data-act="att-edit" data-id="${esc(a.id)}">แก้ไข</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="12">ไม่มีข้อมูลตามตัวกรอง</td></tr>'}
       </tbody></table></div>`;
   };
   AFTER.attendance = () => {
     $('#att-emp').addEventListener('change', e => { ui.attEmp = e.target.value; rerender(); });
+    for (const [sel, k] of [['#att-dept', 'attDept'], ['#att-flt', 'attFlt'], ['#att-day', 'attDay']]) { const el = $(sel); if (el) el.addEventListener('change', e => { ui[k] = e.target.value; rerender(); }); }
     const f = $('#scan-file'); if (f) f.addEventListener('change', () => f.files[0] && readScanFile(f.files[0]));
   };
   let scanState = null;
@@ -972,6 +987,10 @@
     { k: 'dailyPaidSundays', label: 'รายวัน: ค่าแรงพิเศษ (วันอาทิตย์) ต่อเดือน (วัน)', type: 'number' },
     { k: 'ot.autoApprove', label: 'OT จากเวลาออกหลังเลิกงาน', type: 'check', text: 'อนุมัติอัตโนมัติ' },
     { k: 'attendance.dupMinutes', label: 'สแกนซ้ำภายใน (นาที) ใช้เวลาแรกสุด', type: 'number' },
+    { k: 'attendance.lunchFrom', label: 'ช่วงสแกนพักเที่ยง เริ่ม', type: 'time' }, { k: 'attendance.lunchTo', label: 'ช่วงสแกนพักเที่ยง ถึง', type: 'time' },
+    { k: 'attendance.lunchTarget', label: 'เวลาพักเที่ยงหลัก (ใช้เลือกเมื่อสแกนหลายครั้ง)', type: 'time' },
+    { k: 'attendance.breakInMaxMin', label: 'เข้าหลังพักต้องไม่เกิน (นาที หลังเวลาพัก)', type: 'number' },
+    { k: 'attendance.outFrom', label: 'ช่วงสแกนออกงาน เริ่ม', type: 'time' },
     { k: 'attendance.halfDayOutFrom', label: 'ออกก่อนเวลา ตั้งแต่เวลานี้ = ลาครึ่งวัน (ก่อนหน้า = ลาเต็มวัน)', type: 'time' },
     { k: 'attendance.lateHalfDayFrom', label: 'เข้างานตั้งแต่เวลานี้ = ลาครึ่งวัน', type: 'time' },
     { k: 'attendance.earlyOutGraceMin', label: 'ออกก่อนเลิกงานไม่เกิน (นาที) ไม่นับเป็นลา', type: 'number' },
@@ -1037,6 +1056,8 @@
   const ACT = {
     month: el => { ui.ym = addMonth(ui.ym, Number(el.dataset.k)); rerender(); },
     period: el => { ui.period = el.dataset.p; rerender(); },
+    'att-sort': el => { const k = el.dataset.k; ui.attSort = ui.attSort && ui.attSort.k === k ? { k, dir: -ui.attSort.dir } : { k, dir: 1 }; rerender(); },
+    'att-clear': () => { ui.attDept = ui.attFlt = ui.attDay = ui.attEmp = ''; rerender(); },
     'emp-sort': el => { const k = el.dataset.k; ui.empSort = ui.empSort && ui.empSort.k === k ? { k, dir: -ui.empSort.dir } : { k, dir: 1 }; rerender(); },
     'lv-bulk': el => bulkLeave(el.dataset.op), 'wage-adjust': adjustWage, 'ded-save': saveDedGrid, 'wage-import': importWages,
     'wage-csv': () => exportBox('salary-history.csv', C.toCSV([['มีผลตั้งแต่', 'รหัส', 'ชื่อ', 'ค่าแรงพื้นฐาน', 'รายรับอื่นๆ', 'เหตุผล', 'โดย'], ...db().employees.flatMap(e => (e.wageHistory || []).map(w => [w.effectiveFrom, e.id, C.displayName(e), w.salary, w.otherIncome, w.reason, w.by]))])),

@@ -30,7 +30,7 @@
     hoursPerDay: 8,            // ค่าจ้างต่อชั่วโมง = อัตรารายวัน / hoursPerDay
     freeSundaysPerMonth: 2,    // อาทิตย์ที่ไม่หัก (ชีตเดิม: หัก 2 วันเมื่อมี 4 อาทิตย์, 3 วันเมื่อมี 5)
     ot: { multiplier: 1, roundStep: 10, roundMode: 'round', minMinutes: 30, blockMinutes: 30, autoApprove: true },
-    attendance: { dupMinutes: 10, halfDayOutFrom: '12:00', lateHalfDayFrom: '11:00', earlyOutGraceMin: 30, autoLeaveType: 'ลากิจ' },
+    attendance: { dupMinutes: 10, lunchFrom: '11:30', lunchTo: '14:00', lunchTarget: '12:00', breakInMaxMin: 120, outFrom: '16:30', halfDayOutFrom: '12:00', lateHalfDayFrom: '11:00', earlyOutGraceMin: 30, autoLeaveType: 'ลากิจ' },
     dailyPaidSundays: 2,       // รายวัน: ค่าแรงพิเศษ (วันอาทิตย์) ทุกเดือน
     sso: { enabled: true, ratePct: 5, minBase: 1650, maxBase: 17500, includeOtherIncome: false, prorate: true, roundMode: 'none' },
     welfare: { enabled: false, ratePct: 0 },
@@ -140,22 +140,46 @@
     for (const [id, g] of groups) {
       const s = settingsFor(settingsVersions, g.date);
       const grp = s.groups.find(x => x.id === g.emp.group) || s.groups[0];
-      // สแกนซ้ำ (ห่างกันไม่เกิน dupMinutes) ใช้เวลาแรกสุด
-      const dupMin = s.attendance.dupMinutes;
-      const mins = [...new Set(g.times)].map(toMin).sort((a, b) => a - b)
-        .filter((m, i, arr) => i === 0 || m - arr[i - 1] > dupMin);
+      const A = Object.assign({}, DEFAULT_SETTINGS.attendance, s.attendance);
+      // สแกนซ้ำ (ห่างกันไม่เกิน dupMinutes) รวมเป็นกลุ่มเดียว ใช้เวลาแรกสุดของกลุ่ม
+      const dupMin = A.dupMinutes;
+      const all = [...new Set(g.times)].map(toMin).sort((a, b) => a - b);
+      const mins = all.filter((m, i, arr) => i === 0 || m - arr[i - 1] > dupMin);
       const rec = { id, empId: g.emp.id, date: g.date, punches: mins.map(fromMin), source: 'scan', flags: [], notes: [] };
-      // 4 ครั้ง: เข้า / พัก / เข้าหลังพัก / ออก
-      const n = mins.length;
-      const A = s.attendance, near = (a, b) => b - a <= grp.lunchMin + 30;
-      // ลืมสแกนเข้า: สแกนครั้งเดียวหลัง 12:00 หรือ 3 ครั้งที่ 2 ครั้งแรกเป็นช่วงพักหลังเวลาลาครึ่งวัน
-      const forgotIn = (n === 1 && mins[0] >= toMin(A.halfDayOutFrom)) || (n === 3 && mins[0] >= toMin(A.lateHalfDayFrom) && near(mins[0], mins[1]) && !near(mins[1], mins[2]));
-      if (forgotIn) {
+      // 4 ครั้งหลัก จับตามช่วงเวลา: เข้า (ก่อนพักเที่ยง) / พัก (lunchFrom–lunchTo) / เข้าหลังพัก (พัก + 30 นาที ถึง + breakInMaxMin) / ออก (ตั้งแต่ outFrom)
+      // ในแต่ละช่วงเลือกเวลาที่ใกล้เวลาหลักที่สุด (เข้า = เวลาเริ่มงานของแผนก, พัก = lunchTarget, เข้าหลังพัก = พัก + เวลาพักของแผนก); เวลาออกใช้ครั้งสุดท้าย (นับ OT)
+      const L1 = toMin(A.lunchFrom), L2 = toMin(A.lunchTo), OF = toMin(A.outFrom);
+      const closest = (arr, t) => arr.reduce((b, m) => b == null || Math.abs(m - t) < Math.abs(b - t) ? m : b, null);
+      const used = new Set(), take = m => { if (m != null) used.add(m); return m; };
+      let inM = take(closest(mins.filter(m => m < L1), toMin(grp.checkinFrom)));
+      let bo = take(closest(mins.filter(m => m >= L1 && m < L2 && !used.has(m)), toMin(A.lunchTarget)));
+      let bi = bo != null ? take(closest(mins.filter(m => m > bo + dupMin && m <= bo + A.breakInMaxMin && m < OF && !used.has(m)), bo + grp.lunchMin)) : null;
+      // พักนอกช่วง (หลัง lunchTo แต่ก่อนเวลาออก): ถ้ามี 2 ครั้งห่างกันไม่เกิน breakInMaxMin ให้ถือเป็นพัก
+      if (bo == null) {
+        const mid = mins.filter(m => m >= L2 && m < OF && !used.has(m));
+        for (let i = 0; i + 1 < mid.length; i++) if (mid[i + 1] - mid[i] <= A.breakInMaxMin) { bo = take(mid[i]); bi = take(mid[i + 1]); rec.notes.push('พักนอกช่วงเวลาพักเที่ยง'); break; }
+      }
+      const late = mins.filter(m => m >= OF && !used.has(m));
+      let outM = take(late.length ? late[late.length - 1] : null);
+      // ไม่มีเวลาออกในช่วงเลิกงาน: ครั้งสุดท้ายหลังพัก/หลังเข้างาน = ออกก่อนเวลา
+      if (outM == null) {
+        const after = mins.filter(m => !used.has(m) && m > Math.max(inM ?? -1, bi ?? bo ?? -1));
+        if (after.length) outM = take(after[after.length - 1]);
+      }
+      // มีเข้าเช้า + สแกนครั้งเดียวช่วงพัก แล้วไม่มีอะไรอีก = ออกตอนพักเที่ยง (กลับก่อนเวลา)
+      if (outM == null && inM != null && bo != null && bi == null) { outM = bo; bo = null; }
+      // ไม่มีเวลาเข้าช่วงเช้า: ถ้ามีแค่ครั้งเดียวในช่วงพักและไม่มีเข้าหลังพัก = มาสาย (เข้างานช่วงบ่าย)
+      if (inM == null && bo != null && bi == null) { inM = bo; bo = null; }
+      const extra = mins.filter(m => !used.has(m));
+      if (extra.length) rec.notes.push(`สแกนเกิน ${extra.map(fromMin).join(', ')}`);
+      if (all.length > mins.length) rec.notes.push(`สแกนซ้ำ ${all.length - mins.length} ครั้ง (ใช้เวลาแรกสุด)`);
+      if (inM == null) {
         rec.flags.push('missing_in');
-        rec.out = fromMin(mins[n - 1]);
-        if (n === 3) { rec.breakOut = fromMin(mins[0]); rec.breakIn = fromMin(mins[1]); rec.lunchMin = mins[1] - mins[0]; }
+        if (bo != null) rec.breakOut = fromMin(bo);
+        if (bi != null) { rec.breakIn = fromMin(bi); rec.lunchMin = bi - bo; }
+        if (outM != null) rec.out = fromMin(outM);
         rec.lateMin = 0;
-        const after = mins[n - 1] - toMin(grp.end);
+        const after = outM != null ? outM - toMin(grp.end) : 0;
         rec.otSuggested = after >= s.ot.minMinutes ? Math.floor(after / s.ot.blockMinutes) * s.ot.blockMinutes / 60 : 0;
         rec.otApproved = s.ot.autoApprove ? rec.otSuggested : null;
         rec.dayFraction = 1;
@@ -165,17 +189,13 @@
         records.push(rec);
         continue;
       }
-      rec.in = fromMin(mins[0]);
-      // 3 ครั้งที่ครั้งที่ 3 อยู่ช่วงพัก (ห่างจากครั้งที่ 2 ไม่เกินเวลาพัก + 30 นาที) = ลืมสแกนออก
-      const forgotOut = n === 3 && near(mins[1], mins[2]);
-      if (n >= 2 && !forgotOut) rec.out = fromMin(mins[n - 1]); else rec.flags.push('missing_out');
-      if (n >= 3) rec.breakOut = fromMin(mins[1]);
-      if (n >= 4 || forgotOut) { rec.breakIn = fromMin(mins[2]); rec.lunchMin = mins[2] - mins[1]; }
-      if (n === 3 && !forgotOut) rec.flags.push('odd_punches');
-      if (n > 4) rec.notes.push(`สแกน ${n} ครั้ง (ใช้ครั้งแรก/2/3/สุดท้าย)`);
+      rec.in = fromMin(inM);
+      if (outM != null) rec.out = fromMin(outM); else rec.flags.push('missing_out');
+      if (bo != null) rec.breakOut = fromMin(bo);
+      if (bi != null) { rec.breakIn = fromMin(bi); rec.lunchMin = bi - bo; }
+      if (rec.out && ((bo != null) !== (bi != null))) rec.flags.push('odd_punches');
       if (rec.lunchMin > grp.lunchMin) rec.notes.push(`พักเกิน ${rec.lunchMin - grp.lunchMin} นาที`);
       // ครึ่งวัน / เต็มวัน
-      const inM = mins[0], outM = rec.out ? toMin(rec.out) : null;
       let leave = 0, needsCheck = false; const why = [];
       if (outM != null && outM < toMin(grp.end) - (A.earlyOutGraceMin || 0)) {
         if (outM >= toMin(A.halfDayOutFrom)) { leave += 0.5; why.push(`ออก ${fromMin(outM)} ก่อนเวลาเลิกงาน = ลาครึ่งวัน`); }
@@ -194,7 +214,7 @@
       rec.otApproved = s.ot.autoApprove ? rec.otSuggested : null;
       if (dow(g.date) === 0) rec.flags.push('sunday');
       if (existingKeys.has(id)) rec.duplicateOfExisting = true;
-      for (const f of rec.flags) if (f !== 'sunday') errors.push({ type: f, empId: rec.empId, date: rec.date, msg: f === 'missing_out' ? 'ไม่มีเวลาออก (ลืมสแกนออก?)' : 'สแกน 3 ครั้ง (ขาดเวลาพักหรือเข้าหลังพัก)' });
+      for (const f of rec.flags) if (f !== 'sunday') errors.push({ type: f, empId: rec.empId, date: rec.date, msg: f === 'missing_out' ? 'ไม่มีเวลาออก (ลืมสแกนออก?)' : bo == null ? 'ไม่มีเวลาพักเที่ยง' : 'ไม่มีเวลาเข้าหลังพัก' });
       records.push(rec);
     }
     records.sort((a, b) => a.id.localeCompare(b.id));
