@@ -165,6 +165,27 @@ t('สิทธิ์: บทบาท → ปรับตามบทบาท 
     for (const u of [null, { access: { audit: 1, items: 0 } }])
       assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.R(role, users, u))), C.resolveAccess(role, users, u), role);
 });
+t('เบิกล่วงหน้า: ไม่ใช่รายได้ ไม่รวมฐานประกันสังคม, ผ่อนหักเป็นงวด, ลาออกหักยอดคงค้างและแจ้งส่วนที่หักไม่หมด', () => {
+  const e = { id: 'A1', firstName: 'เบิก', type: 'monthly', salary: 10000, otherIncome: 2000, group: 'office', startDate: '2020-01-01', status: 'พนักงานประจำ' };
+  const adv = { id: 'X', no: 'ADV-2026-001', empId: 'A1', amount: 5000, installments: 3, startYm: '2026-11', startPeriod: 'W2', payWith: 'W1', payYm: '2026-10', status: 'approved' };
+  assert.deepStrictEqual(C.advanceSchedule(adv).map(x => [x.ym, x.amount]), [['2026-11', 1666], ['2026-12', 1666], ['2027-01', 1668]]);
+  assert.strictEqual(C.advanceBalance(adv, '2026-10'), 5000); assert.strictEqual(C.advanceBalance(adv, '2026-12'), 1668); assert.strictEqual(C.advanceBalance(Object.assign({}, adv, { status: 'pending' }), '2026-12'), 0);
+  const run = (y, m, emp, a) => C.compute({ year: y, month: m, employees: [emp], leaves: [], items: [], holidays: [], attendance: [], advances: [a] }).rows[0];
+  const base = run(2026, 10, e, Object.assign({}, adv, { status: 'rejected' })), oct = run(2026, 10, e, adv);
+  assert.strictEqual(oct.w1.gross, base.w1.gross);                       // ไม่ใช่รายได้
+  assert.strictEqual(oct.w1.net, base.w1.net + 5000);                     // แต่จ่ายพร้อมงวด W1
+  assert.strictEqual(oct.sso, base.sso);                                  // ไม่รวมฐานประกันสังคม
+  const nov = run(2026, 11, e, adv);
+  assert.strictEqual(nov.w2.deductions.find(d => d.code === 'advance').amount, 1666); assert.strictEqual(nov.advanceBalance, 3334);
+  // ลาออก 31 ธ.ค.: หักงวดธ.ค. + ยอดคงค้างทั้งหมดในงวดสุดท้าย
+  const dec = run(2026, 12, Object.assign({}, e, { status: 'ลาออก', endDate: '2026-12-31' }), adv);
+  assert.strictEqual(dec.w2.deductions.filter(d => d.code === 'advance').reduce((t, d) => t + d.amount, 0), 3334);
+  assert.strictEqual(dec.advanceBalance, 0);
+  // ยอดค้างมากกว่าเงินที่เหลือจ่าย: หักได้เท่าที่มี แล้วแจ้งเตือน
+  const big = Object.assign({}, adv, { amount: 60000, installments: 1, startYm: '2027-01' });
+  const last = run(2026, 12, Object.assign({}, e, { status: 'ลาออก', endDate: '2026-12-20' }), big);
+  assert.strictEqual(last.w2.net, 0); assert.ok(last.advanceUnrecovered > 0); assert.ok(last.warnings.some(w => /หักจากงวดสุดท้ายไม่หมด/.test(w)));
+});
 t('พนักงานสถานะลาออกที่ไม่มีวันที่สิ้นสุด ไม่ถูกคำนวณ', () => {
   const e = { id: 'X1', firstName: 'ออก', type: 'monthly', salary: 10000, startDate: '2020-01-01', status: 'ลาออก' };
   assert.strictEqual(C.compute({ year: 2026, month: 11, employees: [e], leaves: [], items: [], holidays: [], attendance: [] }).rows.length, 0);

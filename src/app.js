@@ -16,7 +16,7 @@
   const thMonth = ym => { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('th-TH', { month: 'long', year: 'numeric' }); };
   const ymNow = () => today().slice(0, 7);
   const addMonth = (ym, k) => { let [y, m] = ym.split('-').map(Number); m += k; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return `${y}-${pad(m)}`; };
-  const COLLS = ['employees', 'holidays', 'leaves', 'attendance', 'items', 'periods', 'settings', 'audit', 'users'];
+  const COLLS = ['employees', 'holidays', 'leaves', 'attendance', 'items', 'advances', 'periods', 'settings', 'audit', 'users'];
   const TYPE = { monthly: 'รายเดือน', daily: 'รายวัน' };
   const isActive = e => C.ACTIVE.includes(e.status);
   const migrateStatus = st => st === 'ทำงาน' ? 'พนักงานประจำ' : st === 'สิ้นสุด' ? 'ลาออก' : (st || 'พนักงานประจำ');
@@ -138,7 +138,7 @@
       lockedW1 = {};
       for (const r of w1.snapshot.rows) { const s = r.w1.earnings.find(x => x.code === 'salary_w1'); if (s) lockedW1[r.empId] = s.amount; }
     }
-    return C.compute({ year: y, month: m, employees: db().employees, holidays: db().holidays, leaves: db().leaves, attendance: db().attendance, items: db().items, settings: db().settings, lockedW1 });
+    return C.compute({ year: y, month: m, employees: db().employees, holidays: db().holidays, leaves: db().leaves, attendance: db().attendance, items: db().items, advances: db().advances, settings: db().settings, lockedW1 });
   }
   // แถวที่ใช้แสดง: งวดที่อนุมัติแล้วใช้ snapshot
   function periodRows(ym, P) {
@@ -161,6 +161,7 @@
     leave: { t: 'ลาและวันหยุด', p: () => lvl('leave') >= 1 },
     payroll: { t: 'เงินเดือน W1/W2', p: () => can('payroll') },
     wages: { t: 'ประวัติเงินเดือน', p: () => lvl('employees') >= 1 },
+    advances: { t: 'เบิกล่วงหน้า', p: () => lvl('advances') >= 1 },
     deductions: { t: 'ยอดหักรายคน', p: () => lvl('reports') >= 1 || lvl('items') >= 2 },
     slips: { t: 'สลิป', p: () => can('slips') || can('own_slip') },
     reports: { t: 'รายงาน', p: () => can('reports') },
@@ -670,7 +671,7 @@
     modal(`${r.empId} ${r.name} · ${P} ${thMonth(ui.ym)}`, `<p class="muted">${TYPE[r.type]} · อัตรารายวัน ${money(r.rate)} · ลา ${num(r.days.leaveTotal)} วัน · สาย ${r.days.lateCount} ครั้ง (${r.days.lateMin} นาที) · OT ${num(r.days.otHours)} ชม.${r.days.absent ? ` · ไม่มีสแกน/ใบลา ${r.days.absent} วัน` : ''}</p>
       <div class="two"><table><tr><th>เงินได้</th><th class="r">บาท</th></tr>${r[p].earnings.map(line).join('')}<tr class="tot"><td>รวม</td><td class="r">${money(r[p].gross)}</td></tr></table>
       <table><tr><th>รายการหัก</th><th class="r">บาท</th></tr>${r[p].deductions.map(line).join('') || '<tr><td>—</td><td></td></tr>'}<tr class="tot"><td>รวม</td><td class="r">${money(r[p].deduct)}</td></tr></table></div>
-      <p class="net">สุทธิ ${money(r[p].net)} บาท</p>${r.warnings.length ? `<ul class="warnlist">${r.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}`);
+      ${(r[p].nonIncome || []).map(l => `<p>${esc(l.name)}: + ${money(l.amount)}</p>`).join('')}<p class="net">สุทธิ ${money(r[p].net)} บาท</p>${r.advanceBalance ? `<p class="small">ยอดเบิกล่วงหน้าคงเหลือ ${money(r.advanceBalance)} บาท</p>` : ''}${r.warnings.length ? `<ul class="warnlist">${r.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}`);
   }
   async function editItem(id) {
     const old = id ? db().items.find(i => i.id === id) : null;
@@ -744,8 +745,9 @@
     return `<article class="slip"><header><div><b>Cockpit M.S. Tire</b><br><small>สลิปเงินเดือน / ใบจ่ายเงินเดือน · เอกสารลับเฉพาะ</small></div><div class="r"><b>งวด ${P} ${esc(thMonth(ym))}</b><br><small>วันที่ ${range} · จ่ายวันที่ ${thDate(paydays[P])}</small></div></header>
       <p>รหัส <b>${esc(r.empId)}</b> · ${esc(r.name)} · ${TYPE[r.type]} · ${esc(e.dept || '')}</p>
       <table><thead><tr><th>รายได้</th><th class="r">บาท</th><th>รายการหัก</th><th class="r">บาท</th></tr></thead><tbody>${lines}
-      <tr class="tot"><td>รวมรับ</td><td class="r">${money(r[p].gross)}</td><td>รวมหัก</td><td class="r">${money(r[p].deduct)}</td></tr></tbody></table>
-      <p class="net">ยอดรับสุทธิ ${money(r[p].net)} บาท</p>
+      <tr class="tot"><td>รวมรับ</td><td class="r">${money(r[p].gross)}</td><td>รวมหัก</td><td class="r">${money(r[p].deduct)}</td></tr>
+      ${(r[p].nonIncome || []).map(l => `<tr><td colspan="2">${esc(l.name)}</td><td colspan="2" class="r">+ ${money(l.amount)}</td></tr>`).join('')}</tbody></table>
+      <p class="net">ยอดรับสุทธิ ${money(r[p].net)} บาท</p>${r.advanceBalance ? `<p class="small">ยอดเบิกล่วงหน้าคงเหลือ ${money(r.advanceBalance)} บาท</p>` : ''}
       <p class="small">การมาทำงานเดือนนี้: ลา ${num(r.days.leaveTotal)} วัน${Object.entries(r.days.leaveDays || {}).map(([k, v]) => ` (${esc(k)} ${num(v)})`).join('')} · สาย ${r.days.lateCount} ครั้ง · OT ${num(r.days.otHours)} ชม.<br>
       ลาสะสมปี ${y + 543}: ${s.leaveTypes.map(t => `${esc(t.name)} ${num(lv(t.name))}`).join(' · ')} · รายได้สุทธิสะสมทั้งปี ${money(ytd)} บาท</p>
       <footer><span>ลงชื่อผู้อนุมัติ ....................................</span><span>ลงชื่อพนักงาน ....................................</span></footer></article>`;
@@ -860,6 +862,95 @@
     toast(`นำเข้าประวัติเงินเดือน ${recs.length} คนแล้ว`); rerender();
   }
 
+  /* ----- เบิกล่วงหน้า ----- */
+  const ADV_ST = { pending: 'รออนุมัติ', approved: 'อนุมัติ', rejected: 'ไม่อนุมัติ' };
+  const advOutstanding = (empId, exceptId) => db().advances.filter(a => a.empId === empId && a.id !== exceptId && (a.status === 'pending' || C.advanceBalance(a, ymNow()) > 0));
+  R.advances = () => {
+    const edit = lvl('advances') >= 2;
+    const list = db().advances.filter(a => (!ui.advEmp || a.empId === ui.advEmp) && (!ui.advSt || a.status === ui.advSt))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.no).localeCompare(String(a.no)));
+    const out = db().advances.reduce((t, a) => t + C.advanceBalance(a, ymNow()), 0);
+    return `<div class="bar"><select id="adv-emp" aria-label="พนักงาน">${empOptions(true).map(([v, l]) => `<option value="${esc(v)}" ${v === (ui.advEmp || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <select id="adv-st" aria-label="สถานะ"><option value="">ทุกสถานะ</option>${Object.entries(ADV_ST).map(([k, l]) => `<option value="${k}" ${ui.advSt === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${edit ? '<button class="primary" data-act="adv-new">+ บันทึกการเบิก</button><button data-act="adv-convert">แปลงรายการเดิมเป็นเบิกล่วงหน้า</button>' : ''}</div>
+      <div class="stats"><div class="stat"><span>ยอดคงค้างทั้งหมด (หลังงวด ${esc(thMonth(ymNow()))})</span><b>${money(out)}</b></div><div class="stat"><span>รออนุมัติ</span><b>${db().advances.filter(a => a.status === 'pending').length}</b></div></div>
+      <p class="muted small">เงินเบิกไม่ใช่รายได้ ไม่รวมฐานประกันสังคมและรายงานรายรับ · หักคืนเป็นงวดตามตารางผ่อน · ลาออกหักยอดคงค้างจากงวดสุดท้ายก่อน · เบิกได้ไม่เกิน ${settingsNow().advance ? settingsNow().advance.maxPct : 50}% ของรายรับประจำ/เดือน และเบิกซ้อนไม่ได้ถ้ายังมียอดค้าง</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>เลขที่</th><th>วันที่</th><th>พนักงาน</th><th class="r">ยอดเบิก</th><th>ผ่อน</th><th>เริ่มหัก</th><th>จ่ายโดย</th><th>สถานะ</th><th class="r">หักแล้ว</th><th class="r">คงเหลือ</th><th></th></tr></thead><tbody>
+      ${list.map(a => { const sch = C.advanceSchedule(a), left = C.advanceBalance(a, ymNow()); return `<tr><td>${esc(a.no)}</td><td>${thDate(a.date)}</td><td>${esc(empName(a.empId))}</td><td class="r">${money(a.amount)}</td>
+        <td class="nw">${sch.length} งวด × ${money(sch[0] ? sch[0].amount : 0)}</td><td class="nw">${esc(thMonth(a.startYm))} ${esc(a.startPeriod)}</td><td>${a.payWith === 'cash' ? 'เงินสด/โอนแยก' : `พร้อมงวด ${esc(a.payWith)} ${esc(thMonth(a.payYm))}`}</td>
+        <td><span class="tag ${a.status === 'approved' ? 'ok' : a.status === 'rejected' ? 'bad' : ''}">${ADV_ST[a.status]}</span>${a.approvedBy ? `<div class="small muted">${esc(a.approvedBy)}</div>` : ''}${a.override ? `<div class="small hot">เบิกซ้อน: ${esc(a.override)}</div>` : ''}</td>
+        <td class="r">${a.status === 'approved' ? money(a.amount - left) : ''}</td><td class="r"><b>${a.status === 'approved' ? money(left) : ''}</b></td>
+        <td class="nw"><button data-act="adv-sch" data-id="${esc(a.id)}">ตารางผ่อน</button>${edit && a.status === 'pending' ? ` <button data-act="adv-ok" data-id="${esc(a.id)}">อนุมัติ</button> <button data-act="adv-no" data-id="${esc(a.id)}">ไม่อนุมัติ</button>` : ''}${edit && a.status !== 'approved' ? ` <button data-act="adv-del" data-id="${esc(a.id)}">ลบ</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="11">ยังไม่มีการเบิก</td></tr>'}
+      </tbody></table></div>`;
+  };
+  AFTER.advances = () => {
+    $('#adv-emp').addEventListener('change', e => { ui.advEmp = e.target.value; rerender(); });
+    $('#adv-st').addEventListener('change', e => { ui.advSt = e.target.value; rerender(); });
+  };
+  const nextAdvNo = (date, extra = []) => { const y = String(date).slice(0, 4); const n = db().advances.concat(extra).filter(a => String(a.no).startsWith(`ADV-${y}-`)).map(a => +String(a.no).split('-')[2] || 0); return `ADV-${y}-${String((n.length ? Math.max(...n) : 0) + 1).padStart(3, '0')}`; };
+  // ตรวจกติกา: เพดาน % ของรายรับประจำ, จำนวนงวด, ห้ามเบิกซ้อน (Admin ข้ามได้พร้อมเหตุผล)
+  function advCheck(f) {
+    const e = empById(f.empId); if (!e) return 'เลือกพนักงาน';
+    const A = Object.assign({ maxPct: 50, maxInstallments: 6 }, settingsNow().advance);
+    const w = C.wageAt(e, f.date) || e, monthly = (+w.salary || 0) + (+w.otherIncome || 0);
+    if (!(+f.amount > 0)) return 'กรอกยอดเบิก';
+    if (monthly && +f.amount > monthly * A.maxPct / 100) return `เบิกได้ไม่เกิน ${A.maxPct}% ของรายรับประจำ (${money(monthly * A.maxPct / 100)} บาท)`;
+    if (!(+f.installments >= 1) || +f.installments > A.maxInstallments) return `ผ่อนได้ 1–${A.maxInstallments} งวด`;
+    const open = advOutstanding(f.empId);
+    if (open.length && !(can('*') && f.override)) return `ยังมีการเบิกค้าง (${open.map(a => a.no).join(', ')}) ${can('*') ? '— ถ้าจำเป็นให้กรอกเหตุผลการเบิกซ้อน' : '— ต้องให้ผู้ดูแลระบบอนุมัติการเบิกซ้อน'}`;
+    return '';
+  }
+  async function newAdvance() {
+    const fields = [{ k: 'empId', label: 'พนักงาน', type: 'select', opts: empOptions() }, { k: 'date', label: 'วันที่เบิก', type: 'date', req: true },
+      { k: 'amount', label: 'ยอดเบิก (บาท)', type: 'number', req: true }, { k: 'installments', label: 'ผ่อนหัก (งวด)', type: 'number', req: true },
+      { k: 'startYm', label: 'เริ่มหักเดือน', type: 'month', req: true }, { k: 'startPeriod', label: 'หักในงวด', type: 'select', opts: [['W2', 'W2 (สิ้นเดือน)'], ['W1', 'W1 (วันที่ 15)']] },
+      { k: 'payWith', label: 'จ่ายเงินเบิกโดย', type: 'select', opts: [['cash', 'เงินสด/โอนแยก (ไม่ผ่านงวดเงินเดือน)'], ['W1', 'จ่ายพร้อมงวด W1 ของเดือนที่เบิก'], ['W2', 'จ่ายพร้อมงวด W2 ของเดือนที่เบิก']] },
+      { k: 'note', label: 'หมายเหตุ', full: true }, ...(can('*') ? [{ k: 'override', label: 'เหตุผลการเบิกซ้อน (เฉพาะผู้ดูแลระบบ เมื่อยังมียอดค้าง)', full: true }] : [])];
+    const r = await modal('บันทึกการเบิกล่วงหน้า', formHTML(fields, { empId: ui.advEmp || '', date: today(), installments: 1, startYm: addMonth(ymNow(), 0), startPeriod: 'W2', payWith: 'cash' }), [['cancel', 'ยกเลิก'], ['ok', 'บันทึก (รออนุมัติ)', 'primary']]);
+    if (r.value !== 'ok') return;
+    const f = readForm(r.form, fields);
+    const err = advCheck(f); if (err) return toast(err, true);
+    if (f.startYm < f.date.slice(0, 7)) return toast('เดือนเริ่มหักต้องไม่ก่อนเดือนที่เบิก', true);
+    if (f.payWith !== 'cash' && !periodOpen(f.date.slice(0, 7), f.payWith)) return toast(`งวด ${f.payWith} ของเดือนที่เบิกปิดแล้ว ให้เลือกจ่ายแยก`, true);
+    const rec = { id: uid(), no: nextAdvNo(f.date), empId: f.empId, date: f.date, amount: +f.amount, installments: +f.installments, startYm: f.startYm, startPeriod: f.startPeriod, payWith: f.payWith, payYm: f.date.slice(0, 7), note: f.note, override: f.override || '', status: 'pending', createdBy: Store.me.email, createdAt: new Date().toISOString() };
+    await Store.put('advances', rec, `บันทึกการเบิกล่วงหน้า ${rec.no} ${rec.empId} ${rec.amount} บาท ผ่อน ${rec.installments} งวด${rec.override ? ` (เบิกซ้อน: ${rec.override})` : ''}`);
+    toast('บันทึกแล้ว — รออนุมัติ'); rerender();
+  }
+  async function decideAdvance(id, ok) {
+    const a = db().advances.find(x => x.id === id);
+    if (ok && a.createdBy === Store.me.email && isGAS && !can('*')) return toast('ผู้บันทึกอนุมัติการเบิกของตนเองไม่ได้', true);
+    if (ok) { const open = advOutstanding(a.empId, a.id).filter(x => x.status === 'approved'); if (open.length && !a.override) return toast(`ยังมีการเบิกค้าง (${open.map(x => x.no).join(', ')}) อนุมัติซ้อนไม่ได้`, true); }
+    await Store.put('advances', Object.assign({}, a, { status: ok ? 'approved' : 'rejected', approvedBy: Store.me.email, approvedAt: new Date().toISOString() }), `${ok ? 'อนุมัติ' : 'ไม่อนุมัติ'}การเบิกล่วงหน้า ${a.no}`);
+    rerender();
+  }
+  function advSchedule(id) {
+    const a = db().advances.find(x => x.id === id), sch = C.advanceSchedule(a); let left = +a.amount;
+    modal(`ตารางผ่อน ${a.no} · ${empName(a.empId)}`, `<table><tr><th>งวด</th><th>เดือน</th><th class="r">หัก</th><th class="r">คงเหลือ</th><th>สถานะงวด</th></tr>${sch.map(x => { left = Math.round((left - x.amount) * 100) / 100; return `<tr><td>${x.k}/${sch.length}</td><td>${esc(thMonth(x.ym))} ${x.period}</td><td class="r">${money(x.amount)}</td><td class="r">${money(left)}</td><td>${STATUS[pStatus(x.ym, x.period)]}</td></tr>`; }).join('')}</table>`);
+  }
+  // แปลงรายการรายได้ที่เคยบันทึกแทนการเบิก → ทะเบียนเบิกล่วงหน้า (ลบรายการรายได้เดิมในงวดที่ยังเปิด)
+  async function convertAdvances() {
+    const codes = ['other_income', 'allowance', 'bonus', 'commission', 'ot'];
+    const items = db().items.filter(i => codes.includes(i.code)).sort((a, b) => `${b.year}${pad(b.month)}`.localeCompare(`${a.year}${pad(a.month)}`));
+    const ym = i => `${i.year}-${pad(i.month)}`;
+    if (!items.length) return toast('ไม่มีรายการรายได้ที่บันทึกเอง');
+    const r = await modal('แปลงรายการเดิมเป็นเบิกล่วงหน้า', `<p class="muted">เลือกรายการรายได้ที่จริง ๆ คือเงินเบิก ระบบจะสร้างการเบิก (จ่ายพร้อมงวดเดิม ไม่นับเป็นรายได้) แล้วลบรายการรายได้เดิม · รายการในงวดที่ปิดแล้วแปลงไม่ได้ (ยอดในงวดนั้นเก็บไว้แล้ว)</p>
+      <div class="bar"><label>ผ่อนหัก <input type="number" id="cv-n" value="1" min="1" style="width:80px"> งวด</label><label>เริ่มหัก <select id="cv-start"><option value="same">เดือนเดียวกับรายการ</option><option value="next">เดือนถัดไป</option></select></label></div>
+      <div class="scroll" style="max-height:50vh"><table><tr><th></th><th>งวด</th><th>พนักงาน</th><th>รายการ</th><th class="r">บาท</th><th>หมายเหตุ</th></tr>${items.map(i => { const open = periodOpen(ym(i), i.period || 'W2'); return `<tr class="${/เบิก/.test(i.note || '') ? 'warn' : ''}"><td><input type="checkbox" class="cv" value="${esc(i.id)}" ${open ? '' : 'disabled'} ${open && /เบิก/.test(i.note || '') ? 'checked' : ''} aria-label="เลือก"></td><td class="nw">${esc(thMonth(ym(i)))} ${esc(i.period || 'W2')}${open ? '' : ' <span class="tag">ปิดแล้ว</span>'}</td><td>${esc(empName(i.empId))}</td><td>${esc(C.itemName(i.code))}</td><td class="r">${money(i.amount)}</td><td>${esc(i.note || '')}</td></tr>`; }).join('')}</table></div>`, [['cancel', 'ยกเลิก'], ['ok', 'แปลงรายการที่เลือก', 'primary']]);
+    if (r.value !== 'ok') return;
+    const ids = [...r.form.querySelectorAll('input.cv:checked')].map(x => x.value), n = Math.max(1, +r.form.querySelector('#cv-n').value || 1), next = r.form.querySelector('#cv-start').value === 'next';
+    if (!ids.length) return toast('ยังไม่ได้เลือก', true);
+    const now = new Date().toISOString(), approve = can('*'), recs = [];
+    for (const id of ids) {
+      const i = db().items.find(x => x.id === id), d = `${ym(i)}-${pad(Math.min(28, +String(i.date || '').slice(8, 10) || 1))}`;
+      const rec = { id: uid(), no: '', empId: i.empId, date: d, amount: +i.amount, installments: n, startYm: next ? addMonth(ym(i), 1) : ym(i), startPeriod: 'W2', payWith: i.period || 'W2', payYm: ym(i), note: `แปลงจากรายการ ${C.itemName(i.code)}${i.note ? ` (${i.note})` : ''}`, convertedFrom: i.id,
+        status: approve ? 'approved' : 'pending', approvedBy: approve ? Store.me.email : '', approvedAt: approve ? now : '', createdBy: Store.me.email, createdAt: now };
+      rec.no = nextAdvNo(d, recs); recs.push(rec);
+    }
+    await Store.put('advances', recs, `แปลงรายการรายได้ ${recs.length} รายการเป็นเบิกล่วงหน้า${approve ? ' (อนุมัติ)' : ' (รออนุมัติ)'}`);
+    await Store.remove('items', ids, `ลบรายการรายได้ที่แปลงเป็นเบิกล่วงหน้า ${ids.length} รายการ`);
+    toast(`แปลงแล้ว ${recs.length} รายการ${approve ? '' : ' — รออนุมัติในหน้าเบิกล่วงหน้า'}`); rerender();
+  }
+
   /* ----- ยอดหักรายคน ----- */
   R.deductions = () => {
     const y = ui.ym.slice(0, 4);
@@ -871,6 +962,7 @@
     const tot = k => data.reduce((s, [, c]) => s + (c['d_' + k] || 0), 0);
     const all = db().employees.filter(isActive).map(e => [e, monthCats(ui.ym, e.id)]).filter(([, c]) => c);
     return monthBar('') + dedGrid() + `<div class="bar"><select id="ded-emp" aria-label="พนักงาน">${emps.map(e => `<option value="${esc(e.id)}" ${e.id === ui.dedEmp ? 'selected' : ''}>${esc(e.id)} ${esc(C.displayName(e))}</option>`).join('')}</select></div>
+      ${(() => { const adv = db().advances.filter(a => a.empId === ui.dedEmp && a.status === 'approved'); const left = adv.reduce((t, a) => t + C.advanceBalance(a, ymNow()), 0); return adv.length ? `<p class="warn">เบิกล่วงหน้าคงเหลือ <b>${money(left)}</b> บาท (${adv.filter(a => C.advanceBalance(a, ymNow()) > 0).map(a => esc(a.no)).join(', ') || 'ผ่อนครบแล้ว'})</p>` : ''; })()}
       <h2>${esc(empName(ui.dedEmp))} · ยอดหักปี ${+y + 543}</h2>
       <div class="stats">${cols.map(([k, l]) => `<div class="stat"><span>${l}</span><b>${money(tot(k))}</b></div>`).join('')}</div>
       <div class="scroll"><table><thead><tr><th>เดือน</th>${cols.map(c => `<th class="r">${c[1]}</th>`).join('')}<th class="r">รวมหัก</th></tr></thead><tbody>
@@ -1009,6 +1101,7 @@
     { k: 'sundayWorkCountsForDaily', label: 'รายวัน: มาทำงานวันอาทิตย์', type: 'check', text: 'นับเป็นวันทำงาน' },
     { k: 'dailyPaidSundays', label: 'รายวัน: ค่าแรงพิเศษ (วันอาทิตย์) ต่อเดือน (วัน)', type: 'number' },
     { k: 'ot.autoApprove', label: 'OT จากเวลาออกหลังเลิกงาน', type: 'check', text: 'อนุมัติอัตโนมัติ' },
+    { k: 'advance.maxPct', label: 'เบิกล่วงหน้าได้ไม่เกิน (% ของรายรับประจำ/เดือน)', type: 'number' }, { k: 'advance.maxInstallments', label: 'ผ่อนเบิกล่วงหน้าได้สูงสุด (งวด)', type: 'number' },
     { k: 'attendance.dupMinutes', label: 'สแกนซ้ำภายใน (นาที) ใช้เวลาแรกสุด', type: 'number' },
     { k: 'attendance.lunchFrom', label: 'ช่วงสแกนพักเที่ยง เริ่ม', type: 'time' }, { k: 'attendance.lunchTo', label: 'ช่วงสแกนพักเที่ยง ถึง', type: 'time' },
     { k: 'attendance.lunchTarget', label: 'เวลาพักเที่ยงหลัก (ใช้เลือกเมื่อสแกนหลายครั้ง)', type: 'time' },
@@ -1123,7 +1216,8 @@
     'att-clear-all': clearAttendance,
     'att-clear': () => { ui.attDept = ui.attFlt = ui.attDay = ui.attEmp = ''; rerender(); },
     'emp-sort': el => { const k = el.dataset.k; ui.empSort = ui.empSort && ui.empSort.k === k ? { k, dir: -ui.empSort.dir } : { k, dir: 1 }; rerender(); },
-    'lv-bulk': el => bulkLeave(el.dataset.op), 'wage-adjust': adjustWage, 'ded-save': saveDedGrid, 'wage-import': importWages,
+    'lv-bulk': el => bulkLeave(el.dataset.op), 'wage-adjust': adjustWage, 'adv-new': newAdvance, 'adv-convert': convertAdvances, 'adv-sch': el => advSchedule(el.dataset.id), 'adv-ok': el => decideAdvance(el.dataset.id, true), 'adv-no': el => decideAdvance(el.dataset.id, false),
+    'adv-del': async el => { const a = db().advances.find(x => x.id === el.dataset.id); if (await confirmBox('ลบการเบิก', `ลบ ${a.no}?`)) { await Store.remove('advances', a.id, `ลบการเบิกล่วงหน้า ${a.no}`); rerender(); } }, 'ded-save': saveDedGrid, 'wage-import': importWages,
     'wage-csv': () => exportBox('salary-history.csv', C.toCSV([['มีผลตั้งแต่', 'รหัส', 'ชื่อ', 'ค่าแรงพื้นฐาน', 'รายรับอื่นๆ', 'เหตุผล', 'โดย'], ...db().employees.flatMap(e => (e.wageHistory || []).map(w => [w.effectiveFrom, e.id, C.displayName(e), w.salary, w.otherIncome, w.reason, w.by]))])),
     'emp-edit': el => editEmployee(el.dataset.id), 'emp-del': el => deleteEmployee(el.dataset.id), 'emp-hist': el => empHistory(el.dataset.id), 'emp-import': importEmployees, 'emp-export': exportEmployees,
     'att-add': () => editAttendance(), 'att-edit': el => editAttendance(el.dataset.id),

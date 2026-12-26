@@ -30,6 +30,7 @@
     hoursPerDay: 8,            // ค่าจ้างต่อชั่วโมง = อัตรารายวัน / hoursPerDay
     freeSundaysPerMonth: 2,    // อาทิตย์ที่ไม่หัก (ชีตเดิม: หัก 2 วันเมื่อมี 4 อาทิตย์, 3 วันเมื่อมี 5)
     ot: { multiplier: 1, roundStep: 10, roundMode: 'round', minMinutes: 30, blockMinutes: 30, autoApprove: true },
+    advance: { maxPct: 50, maxInstallments: 6 },
     attendance: { dupMinutes: 10, lunchFrom: '11:30', lunchTo: '14:00', lunchTarget: '12:00', breakInMaxMin: 120, outFrom: '16:30', halfDayOutFrom: '12:00', lateHalfDayFrom: '11:00', earlyOutGraceMin: 30, autoLeaveType: 'ลากิจ' },
     dailyPaidSundays: 2,       // รายวัน: ค่าแรงพิเศษ (วันอาทิตย์) ทุกเดือน
     sso: { enabled: true, ratePct: 5, minBase: 1650, maxBase: 17500, includeOtherIncome: false, prorate: true, roundMode: 'none' },
@@ -402,6 +403,21 @@
       // มาสาย
       const lateAmt = lateCount * (s.late.perOccurrence || 0) + lateMin * (s.late.perMinute || 0);
       if (lateAmt > 0) row.w2.deductions.push({ code: 'late_auto', name: `มาสาย ${lateCount} ครั้ง / ${lateMin} นาที`, amount: lateAmt });
+      // เบิกล่วงหน้า: จ่ายออก (ไม่ใช่รายได้ ไม่รวมฐานประกันสังคม) + ผ่อนหักเป็นงวด + ลาออกหักยอดคงค้าง
+      row.w1.nonIncome = []; row.w2.nonIncome = []; row.advanceBalance = 0;
+      const ym = `${year}-${String(month).padStart(2, '0')}`;
+      const endsThisMonth = e.endDate && e.endDate >= start && e.endDate <= end;
+      for (const a of (ctx.advances || []).filter(a => a.empId === e.id && a.status === 'approved')) {
+        if ((a.payWith === 'W1' || a.payWith === 'W2') && a.payYm === ym)
+          row[a.payWith.toLowerCase()].nonIncome.push({ code: 'advance_pay', name: `เงินเบิกล่วงหน้า ${a.no || ''} (ไม่ใช่รายได้)`, amount: Number(a.amount) || 0, advanceId: a.id });
+        const sch = advanceSchedule(a);
+        for (const x of sch.filter(x => x.ym === ym))
+          row[x.period.toLowerCase()].deductions.push({ code: 'advance', name: `ผ่อนเบิกล่วงหน้า ${a.no || ''} งวด ${x.k}/${sch.length} · คงเหลือ ${fmtN(advanceBalance(a, ym))}`, amount: x.amount, advanceId: a.id });
+        const left = advanceBalance(a, ym);
+        if (left > 0 && endsThisMonth) {
+          row.w2.deductions.push({ code: 'advance', name: `หักยอดเบิกคงค้าง ${a.no || ''} (สิ้นสุดการจ้าง)`, amount: left, advanceId: a.id, finalAdvance: true });
+        } else row.advanceBalance += left;
+      }
       // รายการที่กรอก
       for (const [P, list] of [['w1', W1items], ['w2', W2items]]) {
         for (const i of list) {
@@ -413,7 +429,18 @@
         const t = row[P];
         t.gross = sum(t.earnings, x => x.amount);
         t.deduct = sum(t.deductions, x => x.amount);
-        t.net = roundTo(t.gross - t.deduct, s.netRound.step, s.netRound.mode);
+        t.nonIncomeTotal = sum(t.nonIncome || [], x => x.amount);
+        t.net = roundTo(t.gross + t.nonIncomeTotal - t.deduct, s.netRound.step, s.netRound.mode);
+        // ลาออก: หักยอดเบิกคงค้างได้ไม่เกินยอดที่เหลือจ่าย ส่วนที่หักไม่หมดแจ้งเตือนให้ติดตาม
+        for (const d of t.deductions.filter(d => d.finalAdvance)) {
+          if (t.net >= 0) break;
+          const cut = Math.min(d.amount, -t.net);
+          d.amount -= cut; d.name += ` · หักไม่หมด ${fmtN(cut)}`;
+          row.advanceUnrecovered = (row.advanceUnrecovered || 0) + cut;
+          t.deduct = sum(t.deductions, x => x.amount);
+          t.net = roundTo(t.gross + t.nonIncomeTotal - t.deduct, s.netRound.step, s.netRound.mode) || 0;
+        }
+        if (row.advanceUnrecovered && P === 'w2') warn.push(`ยอดเบิกล่วงหน้าคงค้าง ${fmtN(row.advanceUnrecovered)} บาท หักจากงวดสุดท้ายไม่หมด — ต้องติดตามเก็บ`);
         if (t.net < 0) warn.push(`ยอดสุทธิ ${P.toUpperCase()} ติดลบ`);
       }
       row.sso = sso;
@@ -421,6 +448,26 @@
       rows.push(row);
     }
     return { year, month, start, end, paydays: pay, settingsId: s.id, settings: s, rows };
+  }
+
+  // ตารางผ่อนเบิกล่วงหน้า: งวดละเท่า ๆ กัน (ปัดเป็นบาท งวดสุดท้ายรับเศษ) เริ่มเดือน startYm งวด startPeriod
+  function advanceSchedule(a) {
+    const n = Math.max(1, parseInt(a.installments, 10) || 1), amt = Number(a.amount) || 0;
+    const per = Math.floor(amt / n);
+    const [y0, m0] = String(a.startYm || '').split('-').map(Number);
+    if (!y0 || !m0) return [];
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      const d = new Date(Date.UTC(y0, m0 - 1 + k, 1));
+      out.push({ k: k + 1, ym: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`, period: a.startPeriod || 'W2', amount: k === n - 1 ? Math.round((amt - per * (n - 1)) * 100) / 100 : per });
+    }
+    return out;
+  }
+  // ยอดคงเหลือหลังหักงวดของเดือน ym (รวม ym)
+  function advanceBalance(a, ym) {
+    if (a.status !== 'approved') return 0;
+    const paid = advanceSchedule(a).filter(x => x.ym <= ym).reduce((t, x) => t + x.amount, 0);
+    return Math.max(0, Math.round(((Number(a.amount) || 0) - paid) * 100) / 100);
   }
 
   // ค่าจ้างตามประวัติ (effectiveFrom ≤ วันที่) — ถ้าไม่มีประวัติใช้ค่าปัจจุบันของพนักงาน
@@ -433,18 +480,18 @@
   /* ===== สิทธิ์การเข้าถึง: 0 = ไม่เห็น, 1 = ดูได้, 2 = แก้ไขได้ ===== */
   const AREAS = [
     ['employees', 'พนักงาน / ประวัติเงินเดือน'], ['sensitive', 'เลขผู้เสียภาษี / เลขบัญชี'], ['attendance', 'ลงเวลา'], ['leave', 'ลาและวันหยุด'],
-    ['items', 'รายการเงินได้/หัก (อนุมัติรายการ)'], ['payroll', 'เงินเดือน W1/W2 (อนุมัติ/ล็อกงวด)'], ['slips', 'สลิป'], ['reports', 'รายงาน / ยอดหักรายคน'],
+    ['items', 'รายการเงินได้/หัก (อนุมัติรายการ)'], ['advances', 'เบิกล่วงหน้า (อนุมัติการเบิก)'], ['payroll', 'เงินเดือน W1/W2 (อนุมัติ/ล็อกงวด)'], ['slips', 'สลิป'], ['reports', 'รายงาน / ยอดหักรายคน'],
     ['settings', 'ตั้งค่ากติกา'], ['users', 'ผู้ใช้และสิทธิ์'], ['audit', 'ประวัติการใช้งาน']
   ];
   const ROLE_ACCESS = {
     Admin: Object.fromEntries(AREAS.map(a => [a[0], 2])),
-    HR: { employees: 2, sensitive: 2, attendance: 2, leave: 2, items: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
-    Payroll: { employees: 1, sensitive: 0, attendance: 2, leave: 1, items: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
-    Approver: { employees: 1, sensitive: 0, attendance: 1, leave: 2, items: 2, payroll: 2, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
+    HR: { employees: 2, sensitive: 2, attendance: 2, leave: 2, items: 2, advances: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
+    Payroll: { employees: 1, sensitive: 0, attendance: 2, leave: 1, items: 2, advances: 2, payroll: 1, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
+    Approver: { employees: 1, sensitive: 0, attendance: 1, leave: 2, items: 2, advances: 2, payroll: 2, slips: 1, reports: 1, settings: 0, users: 0, audit: 0 },
     Employee: Object.fromEntries(AREAS.map(a => [a[0], 0]))
   };
   // collection → พื้นที่ที่ต้องมีสิทธิ์แก้ไข
-  const COLL_AREA = { employees: 'employees', holidays: 'leave', leaves: 'leave', attendance: 'attendance', items: 'items', periods: 'payroll', settings: 'settings', users: 'users' };
+  const COLL_AREA = { employees: 'employees', holidays: 'leave', leaves: 'leave', attendance: 'attendance', items: 'items', advances: 'advances', periods: 'payroll', settings: 'settings', users: 'users' };
   // สิทธิ์จริง = ค่าเริ่มต้นของบทบาท → ที่ผู้ดูแลปรับให้บทบาท (users: id 'role:<บทบาท>') → ที่ปรับเฉพาะคน (user.access)
   // Admin แก้ไขได้ทุกอย่างเสมอ (กันล็อกตัวเองออก) · Employee ดูได้เฉพาะสลิปตนเอง
   function resolveAccess(role, users, user) {
@@ -548,6 +595,6 @@
     return null;
   }
 
-  const api = { ENDED, ACTIVE, STATUSES, DEFAULT_SETTINGS, ITEM_CODES, itemName, settingsFor, paydays, buildAttendance, compute, roundTo, parseCSV, toCSV, normDateTime, daysInMonth, ymd, dow, displayName, wageAt, parseWageGrid, AREAS, ROLE_ACCESS, COLL_AREA, resolveAccess, todayStr, deepMerge };
+  const api = { ENDED, ACTIVE, STATUSES, DEFAULT_SETTINGS, ITEM_CODES, itemName, settingsFor, paydays, buildAttendance, compute, roundTo, parseCSV, toCSV, normDateTime, daysInMonth, ymd, dow, displayName, wageAt, parseWageGrid, advanceSchedule, advanceBalance, AREAS, ROLE_ACCESS, COLL_AREA, resolveAccess, todayStr, deepMerge };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PayrollCalc = api;
 })(typeof window !== 'undefined' ? window : globalThis);
